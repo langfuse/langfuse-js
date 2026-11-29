@@ -20,6 +20,10 @@ mustache.escape = function (text) {
 // a subsequent `{{var}}`, while still keeping triple-brace `{{{var}}}` intact.
 const PLACEHOLDER_VARIABLE_REGEX = /\{\{((?:(?!\{\{)[\s\S])*?)\}\}/g;
 
+// Preserve Mustache control/special tags (`#`, `/`, `^`, `!`, `>`, `=`, `&`, `{`)
+// even if a caller passes a variable key starting with one of those sigils.
+const MUSTACHE_CONTROL_TAG_PREFIX = /^[#/^!>=&{]/;
+
 /**
  * Substitutes only known prompt variables in placeholder message text, leaving
  * unknown `{{...}}` tags and malformed or control Mustache syntax verbatim.
@@ -34,7 +38,11 @@ function substituteKnownVariables(
 
   return text.replace(PLACEHOLDER_VARIABLE_REGEX, (match, rawName: string) => {
     const name = rawName.trim();
-    if (!name || !Object.prototype.hasOwnProperty.call(variables, name)) {
+    if (
+      !name ||
+      MUSTACHE_CONTROL_TAG_PREFIX.test(name) ||
+      !Object.prototype.hasOwnProperty.call(variables, name)
+    ) {
       return match;
     }
 

@@ -205,4 +205,41 @@ describe("ChatPromptClient.compile() with placeholders", () => {
       { type: ChatMessageType.Placeholder, name: "unresolved" },
     ]);
   });
+
+  it("preserves Mustache control and special tags even when variables contain control-prefixed keys", () => {
+    const client = createChatPrompt([
+      { type: ChatMessageType.Placeholder, name: "history" },
+    ]);
+
+    const compiled = client.compile(
+      {
+        user: "Alice",
+        "#cond": "yes",
+        "/cond": "end",
+        "^inv": "no",
+        "!note": "comment",
+        ">part": "partial",
+        "&raw": "unescaped",
+        "{triple": "braced",
+        "=<% %>=": "delim",
+      },
+      {
+        history: [
+          {
+            role: "user",
+            content:
+              "Hi {{user}}: {{#cond}}text{{/cond}} {{^inv}}x{{/inv}} {{!note}} {{>part}} {{&raw}} {{{triple}}} {{=<% %>=}}",
+          },
+        ],
+      },
+    );
+
+    expect(compiled).toEqual([
+      {
+        role: "user",
+        content:
+          "Hi Alice: {{#cond}}text{{/cond}} {{^inv}}x{{/inv}} {{!note}} {{>part}} {{&raw}} {{{triple}}} {{=<% %>=}}",
+      },
+    ]);
+  });
 });
