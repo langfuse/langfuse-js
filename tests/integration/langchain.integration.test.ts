@@ -345,6 +345,48 @@ describe("LangChain callback handler integration tests", () => {
     );
   });
 
+  it("should normalize Responses API tool definitions to canonical shape", async () => {
+    const handler = new CallbackHandler();
+    const runId = "generation-with-responses-tools";
+    // Flat shape as emitted by the OpenAI Responses API (e.g. gpt-5.2-pro)
+    const tools = [
+      {
+        type: "function",
+        name: "get_current_weather",
+        description: "Get the current weather in a given location",
+        parameters: { type: "object", properties: {} },
+        strict: true,
+      },
+    ];
+
+    await handler.handleGenerationStart(
+      { id: ["ChatOpenAI"] },
+      [{ role: "user", content: "What's the weather?" }],
+      runId,
+      undefined,
+      { invocation_params: { model: "gpt-5.2-pro", tools } },
+    );
+    await handler.handleLLMEnd({ generations: [[{ text: "ok" }]] }, runId);
+
+    await waitForSpanExport(testEnv.mockExporter, 1);
+
+    const input = assertions.expectSpanWithName("ChatOpenAI").attributes[
+      LangfuseOtelSpanAttributes.OBSERVATION_INPUT
+    ] as string;
+
+    expect(JSON.parse(input).tools).toEqual([
+      {
+        type: "function",
+        function: {
+          name: "get_current_weather",
+          description: "Get the current weather in a given location",
+          parameters: { type: "object", properties: {} },
+          strict: true,
+        },
+      },
+    ]);
+  });
+
   it("should preserve message-array input without tool configuration", async () => {
     const handler = new CallbackHandler();
     const runId = "generation-without-tools";
