@@ -11,11 +11,13 @@ export type DashboardWidgetViewWithLegacy =
   | "scores-numeric"
   | "scores-boolean"
   | "scores-categorical"
+  | "billable-units"
   | "traces";
 export const DashboardWidgetViewWithLegacy = {
   Observations: "observations",
   ScoresNumeric: "scores-numeric",
   ScoresBoolean: "scores-boolean",
   ScoresCategorical: "scores-categorical",
+  BillableUnits: "billable-units",
   Traces: "traces",
 } as const;
