@@ -7,6 +7,10 @@
  *     {}
  */
 export interface ListTopicFacetsRequest {
+  /** Filter by facet name (case-insensitive). */
+  name?: string;
+  /** Filter by whether the facet is active in at least one live map. */
+  active?: boolean;
   /** JSON array of filter conditions, for example `[{"type":"string","column":"name","operator":"contains","value":"issue"}]`. */
   filter?: string;
   /** 1-based page number. Defaults to `1`. */

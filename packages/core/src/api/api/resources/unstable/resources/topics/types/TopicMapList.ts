@@ -4,7 +4,7 @@
 
 import * as LangfuseAPI from "../../../../../index.js";
 
-export interface TopicRuleList {
-  data: LangfuseAPI.unstable.TopicRule[];
+export interface TopicMapList {
+  data: LangfuseAPI.unstable.TopicMap[];
   meta: LangfuseAPI.utils.MetaResponse;
 }

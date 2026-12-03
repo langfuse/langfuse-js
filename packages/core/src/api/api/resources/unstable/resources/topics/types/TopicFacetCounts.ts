@@ -6,7 +6,10 @@ import * as LangfuseAPI from "../../../../../index.js";
 
 export interface TopicFacetCounts {
   facet: LangfuseAPI.unstable.TopicFacetRef;
-  ruleId?: string;
-  publishedMapId?: string;
+  mapId: string;
+  mapKind: LangfuseAPI.unstable.TopicMapKind;
+  mapName: string;
+  clusteringRunId?: string;
+  window: LangfuseAPI.unstable.TopicWindow;
   counts: LangfuseAPI.unstable.TopicStatusCounts;
 }

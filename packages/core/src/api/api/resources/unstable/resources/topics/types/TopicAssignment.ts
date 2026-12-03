@@ -11,12 +11,16 @@ export interface TopicAssignment {
   facetId: string;
   facetName: string;
   facetVersion: number;
-  /** The rule whose map assigned the trace. Null when the project has no rule. */
-  ruleId?: string;
+  /** Prefixed id of the map (`live_<id>` or `snapshot_<id>`) that produced this assignment. */
+  mapId: string;
+  /** Kind of the map (`live` or `snapshot`). */
+  mapKind: LangfuseAPI.unstable.TopicMapKind;
+  /** Name of the map. */
+  mapName: string;
+  /** Id of the clustering run that assigned the trace. */
+  clusteringRunId?: string;
   status: LangfuseAPI.unstable.TopicAssignmentStatus;
   /** Set when `status` is `assigned`. */
   topic?: LangfuseAPI.unstable.TopicAssignmentTopic;
-  /** The map that assigned the trace. */
-  mapId?: string;
   createdAt: string;
 }

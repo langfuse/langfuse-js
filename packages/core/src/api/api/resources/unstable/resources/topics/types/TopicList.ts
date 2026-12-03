@@ -5,7 +5,8 @@
 import * as LangfuseAPI from "../../../../../index.js";
 
 export interface TopicList {
-  window: LangfuseAPI.unstable.TopicWindow;
+  /** Shared window of the query, or null when matched maps span distinct windows. */
+  window?: LangfuseAPI.unstable.TopicWindow;
   data: LangfuseAPI.unstable.Topic[];
   facets: LangfuseAPI.unstable.TopicFacetCounts[];
   meta: LangfuseAPI.utils.MetaResponse;

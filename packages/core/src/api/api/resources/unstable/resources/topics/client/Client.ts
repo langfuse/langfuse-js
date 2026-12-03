@@ -63,10 +63,383 @@ export class Topics {
   /**
    * Unstable: Topics is in public beta. The shape may change without notice.
    *
-   * List the project's Topics facets. Only active facets (run by a Topics
-   * rule, or all facets if the project has no rule) are returned unless
-   * `filter` contains an `active` condition.
+   * List the project's topic maps: both continuous live maps (`live_<id>`)
+   * and one-off snapshot analyses (`snapshot_<id>`). Each map selects traces
+   * with a filter and clusters them across its configured facets.
    *
+   * Top-level query parameters (`kind`, `name`, `enabled`, `status`) are
+   * ANDed with `filter`. `filter` is a JSON array of filter conditions
+   * combined with AND. String matching is case-insensitive. Columns: `id`
+   * (stringOptions), `kind` (stringOptions), `name` (string,
+   * stringOptions), `enabled` (boolean), `status` (stringOptions).
+   *
+   * @param {LangfuseAPI.unstable.ListTopicMapsRequest} request
+   * @param {Topics.RequestOptions} requestOptions - Request-specific configuration.
+   *
+   * @throws {@link LangfuseAPI.unstable.BadRequestError}
+   * @throws {@link LangfuseAPI.unstable.UnauthorizedError}
+   * @throws {@link LangfuseAPI.unstable.AccessDeniedError}
+   * @throws {@link LangfuseAPI.unstable.NotFoundError}
+   * @throws {@link LangfuseAPI.unstable.MethodNotAllowedError}
+   * @throws {@link LangfuseAPI.unstable.TooManyRequestsError}
+   * @throws {@link LangfuseAPI.unstable.InternalServerError}
+   * @throws {@link LangfuseAPI.Error}
+   * @throws {@link LangfuseAPI.UnauthorizedError}
+   * @throws {@link LangfuseAPI.AccessDeniedError}
+   * @throws {@link LangfuseAPI.MethodNotAllowedError}
+   * @throws {@link LangfuseAPI.NotFoundError}
+   *
+   * @example
+   *     await client.unstable.topics.listMaps()
+   */
+  public listMaps(
+    request: LangfuseAPI.unstable.ListTopicMapsRequest = {},
+    requestOptions?: Topics.RequestOptions,
+  ): core.HttpResponsePromise<LangfuseAPI.unstable.TopicMapList> {
+    return core.HttpResponsePromise.fromPromise(
+      this.__listMaps(request, requestOptions),
+    );
+  }
+
+  private async __listMaps(
+    request: LangfuseAPI.unstable.ListTopicMapsRequest = {},
+    requestOptions?: Topics.RequestOptions,
+  ): Promise<core.WithRawResponse<LangfuseAPI.unstable.TopicMapList>> {
+    const { kind, name, enabled, status, filter, page, limit } = request;
+    const _queryParams: Record<
+      string,
+      string | string[] | object | object[] | null
+    > = {};
+    if (kind != null) {
+      _queryParams["kind"] = kind;
+    }
+
+    if (name != null) {
+      _queryParams["name"] = name;
+    }
+
+    if (enabled != null) {
+      _queryParams["enabled"] = enabled.toString();
+    }
+
+    if (status != null) {
+      _queryParams["status"] = status;
+    }
+
+    if (filter != null) {
+      _queryParams["filter"] = filter;
+    }
+
+    if (page != null) {
+      _queryParams["page"] = page.toString();
+    }
+
+    if (limit != null) {
+      _queryParams["limit"] = limit.toString();
+    }
+
+    let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+      this._options?.headers,
+      mergeOnlyDefinedHeaders({
+        Authorization: await this._getAuthorizationHeader(),
+        "X-Langfuse-Sdk-Name":
+          requestOptions?.xLangfuseSdkName ?? this._options?.xLangfuseSdkName,
+        "X-Langfuse-Sdk-Version":
+          requestOptions?.xLangfuseSdkVersion ??
+          this._options?.xLangfuseSdkVersion,
+        "X-Langfuse-Public-Key":
+          requestOptions?.xLangfusePublicKey ??
+          this._options?.xLangfusePublicKey,
+      }),
+      requestOptions?.headers,
+    );
+    const _response = await core.fetcher({
+      url: core.url.join(
+        (await core.Supplier.get(this._options.baseUrl)) ??
+          (await core.Supplier.get(this._options.environment)),
+        "/api/public/unstable/topic-maps",
+      ),
+      method: "GET",
+      headers: _headers,
+      queryParameters: { ..._queryParams, ...requestOptions?.queryParams },
+      timeoutMs:
+        requestOptions?.timeoutInSeconds != null
+          ? requestOptions.timeoutInSeconds * 1000
+          : 60000,
+      maxRetries: requestOptions?.maxRetries,
+      abortSignal: requestOptions?.abortSignal,
+    });
+    if (_response.ok) {
+      return {
+        data: _response.body as LangfuseAPI.unstable.TopicMapList,
+        rawResponse: _response.rawResponse,
+      };
+    }
+
+    if (_response.error.reason === "status-code") {
+      switch (_response.error.statusCode) {
+        case 400:
+          throw new LangfuseAPI.unstable.BadRequestError(
+            _response.error.body as LangfuseAPI.unstable.PublicApiError,
+            _response.rawResponse,
+          );
+        case 401:
+          throw new LangfuseAPI.unstable.UnauthorizedError(
+            _response.error.body as LangfuseAPI.unstable.PublicApiError,
+            _response.rawResponse,
+          );
+        case 403:
+          throw new LangfuseAPI.unstable.AccessDeniedError(
+            _response.error.body as LangfuseAPI.unstable.PublicApiError,
+            _response.rawResponse,
+          );
+        case 404:
+          throw new LangfuseAPI.unstable.NotFoundError(
+            _response.error.body as LangfuseAPI.unstable.PublicApiError,
+            _response.rawResponse,
+          );
+        case 405:
+          throw new LangfuseAPI.unstable.MethodNotAllowedError(
+            _response.error.body as LangfuseAPI.unstable.PublicApiError,
+            _response.rawResponse,
+          );
+        case 429:
+          throw new LangfuseAPI.unstable.TooManyRequestsError(
+            _response.error.body as LangfuseAPI.unstable.PublicApiError,
+            _response.rawResponse,
+          );
+        case 500:
+          throw new LangfuseAPI.unstable.InternalServerError(
+            _response.error.body as LangfuseAPI.unstable.PublicApiError,
+            _response.rawResponse,
+          );
+        case 400:
+          throw new LangfuseAPI.Error(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        case 401:
+          throw new LangfuseAPI.UnauthorizedError(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        case 403:
+          throw new LangfuseAPI.AccessDeniedError(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        case 405:
+          throw new LangfuseAPI.MethodNotAllowedError(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        case 404:
+          throw new LangfuseAPI.NotFoundError(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        default:
+          throw new errors.LangfuseAPIError({
+            statusCode: _response.error.statusCode,
+            body: _response.error.body,
+            rawResponse: _response.rawResponse,
+          });
+      }
+    }
+
+    switch (_response.error.reason) {
+      case "non-json":
+        throw new errors.LangfuseAPIError({
+          statusCode: _response.error.statusCode,
+          body: _response.error.rawBody,
+          rawResponse: _response.rawResponse,
+        });
+      case "timeout":
+        throw new errors.LangfuseAPITimeoutError(
+          "Timeout exceeded when calling GET /api/public/unstable/topic-maps.",
+        );
+      case "unknown":
+        throw new errors.LangfuseAPIError({
+          message: _response.error.errorMessage,
+          rawResponse: _response.rawResponse,
+        });
+    }
+  }
+
+  /**
+   * Unstable: Topics is in public beta. The shape may change without notice.
+   *
+   * Get one topic map by id (`live_<id>` for a live map or `snapshot_<id>` for a snapshot).
+   *
+   * @param {string} mapId
+   * @param {Record<string, never>} request - Takes no fields yet. Reserves the position for query parameters that later API versions may add, so `requestOptions` never moves.
+   * @param {Topics.RequestOptions} requestOptions - Request-specific configuration.
+   *
+   * @throws {@link LangfuseAPI.unstable.BadRequestError}
+   * @throws {@link LangfuseAPI.unstable.UnauthorizedError}
+   * @throws {@link LangfuseAPI.unstable.AccessDeniedError}
+   * @throws {@link LangfuseAPI.unstable.NotFoundError}
+   * @throws {@link LangfuseAPI.unstable.MethodNotAllowedError}
+   * @throws {@link LangfuseAPI.unstable.TooManyRequestsError}
+   * @throws {@link LangfuseAPI.unstable.InternalServerError}
+   * @throws {@link LangfuseAPI.Error}
+   * @throws {@link LangfuseAPI.UnauthorizedError}
+   * @throws {@link LangfuseAPI.AccessDeniedError}
+   * @throws {@link LangfuseAPI.MethodNotAllowedError}
+   * @throws {@link LangfuseAPI.NotFoundError}
+   *
+   * @example
+   *     await client.unstable.topics.getMap("mapId")
+   */
+  public getMap(
+    mapId: string,
+    request: Record<string, never> = {},
+    requestOptions?: Topics.RequestOptions,
+  ): core.HttpResponsePromise<LangfuseAPI.unstable.TopicMap> {
+    return core.HttpResponsePromise.fromPromise(
+      this.__getMap(mapId, requestOptions),
+    );
+  }
+
+  private async __getMap(
+    mapId: string,
+    requestOptions?: Topics.RequestOptions,
+  ): Promise<core.WithRawResponse<LangfuseAPI.unstable.TopicMap>> {
+    let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+      this._options?.headers,
+      mergeOnlyDefinedHeaders({
+        Authorization: await this._getAuthorizationHeader(),
+        "X-Langfuse-Sdk-Name":
+          requestOptions?.xLangfuseSdkName ?? this._options?.xLangfuseSdkName,
+        "X-Langfuse-Sdk-Version":
+          requestOptions?.xLangfuseSdkVersion ??
+          this._options?.xLangfuseSdkVersion,
+        "X-Langfuse-Public-Key":
+          requestOptions?.xLangfusePublicKey ??
+          this._options?.xLangfusePublicKey,
+      }),
+      requestOptions?.headers,
+    );
+    const _response = await core.fetcher({
+      url: core.url.join(
+        (await core.Supplier.get(this._options.baseUrl)) ??
+          (await core.Supplier.get(this._options.environment)),
+        `/api/public/unstable/topic-maps/${encodeURIComponent(mapId)}`,
+      ),
+      method: "GET",
+      headers: _headers,
+      queryParameters: requestOptions?.queryParams,
+      timeoutMs:
+        requestOptions?.timeoutInSeconds != null
+          ? requestOptions.timeoutInSeconds * 1000
+          : 60000,
+      maxRetries: requestOptions?.maxRetries,
+      abortSignal: requestOptions?.abortSignal,
+    });
+    if (_response.ok) {
+      return {
+        data: _response.body as LangfuseAPI.unstable.TopicMap,
+        rawResponse: _response.rawResponse,
+      };
+    }
+
+    if (_response.error.reason === "status-code") {
+      switch (_response.error.statusCode) {
+        case 400:
+          throw new LangfuseAPI.unstable.BadRequestError(
+            _response.error.body as LangfuseAPI.unstable.PublicApiError,
+            _response.rawResponse,
+          );
+        case 401:
+          throw new LangfuseAPI.unstable.UnauthorizedError(
+            _response.error.body as LangfuseAPI.unstable.PublicApiError,
+            _response.rawResponse,
+          );
+        case 403:
+          throw new LangfuseAPI.unstable.AccessDeniedError(
+            _response.error.body as LangfuseAPI.unstable.PublicApiError,
+            _response.rawResponse,
+          );
+        case 404:
+          throw new LangfuseAPI.unstable.NotFoundError(
+            _response.error.body as LangfuseAPI.unstable.PublicApiError,
+            _response.rawResponse,
+          );
+        case 405:
+          throw new LangfuseAPI.unstable.MethodNotAllowedError(
+            _response.error.body as LangfuseAPI.unstable.PublicApiError,
+            _response.rawResponse,
+          );
+        case 429:
+          throw new LangfuseAPI.unstable.TooManyRequestsError(
+            _response.error.body as LangfuseAPI.unstable.PublicApiError,
+            _response.rawResponse,
+          );
+        case 500:
+          throw new LangfuseAPI.unstable.InternalServerError(
+            _response.error.body as LangfuseAPI.unstable.PublicApiError,
+            _response.rawResponse,
+          );
+        case 400:
+          throw new LangfuseAPI.Error(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        case 401:
+          throw new LangfuseAPI.UnauthorizedError(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        case 403:
+          throw new LangfuseAPI.AccessDeniedError(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        case 405:
+          throw new LangfuseAPI.MethodNotAllowedError(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        case 404:
+          throw new LangfuseAPI.NotFoundError(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        default:
+          throw new errors.LangfuseAPIError({
+            statusCode: _response.error.statusCode,
+            body: _response.error.body,
+            rawResponse: _response.rawResponse,
+          });
+      }
+    }
+
+    switch (_response.error.reason) {
+      case "non-json":
+        throw new errors.LangfuseAPIError({
+          statusCode: _response.error.statusCode,
+          body: _response.error.rawBody,
+          rawResponse: _response.rawResponse,
+        });
+      case "timeout":
+        throw new errors.LangfuseAPITimeoutError(
+          "Timeout exceeded when calling GET /api/public/unstable/topic-maps/{mapId}.",
+        );
+      case "unknown":
+        throw new errors.LangfuseAPIError({
+          message: _response.error.errorMessage,
+          rawResponse: _response.rawResponse,
+        });
+    }
+  }
+
+  /**
+   * Unstable: Topics is in public beta. The shape may change without notice.
+   *
+   * List the project's Topics facets. Only active facets (included in a
+   * live map) are returned unless `active` is passed or `filter` contains an `active` condition.
+   *
+   * Top-level query parameters (`name`, `active`) are ANDed with `filter`.
    * `filter` is a JSON array of filter conditions combined with AND.
    * String matching is case-insensitive. Columns: `id` (stringOptions),
    * `name` (string, stringOptions), `description` (string), `isBuiltIn`
@@ -104,11 +477,19 @@ export class Topics {
     request: LangfuseAPI.unstable.ListTopicFacetsRequest = {},
     requestOptions?: Topics.RequestOptions,
   ): Promise<core.WithRawResponse<LangfuseAPI.unstable.TopicFacetList>> {
-    const { filter, page, limit } = request;
+    const { name, active, filter, page, limit } = request;
     const _queryParams: Record<
       string,
       string | string[] | object | object[] | null
     > = {};
+    if (name != null) {
+      _queryParams["name"] = name;
+    }
+
+    if (active != null) {
+      _queryParams["active"] = active.toString();
+    }
+
     if (filter != null) {
       _queryParams["filter"] = filter;
     }
@@ -419,19 +800,29 @@ export class Topics {
   /**
    * Unstable: Topics is in public beta. The shape may change without notice.
    *
-   * List the topics of each active facet's live map, with
-   * the number of traces currently assigned to each topic in the window.
-   * Retired topics are not listed. `facets` holds per-facet trace counts
-   * by topic status.
+   * List the topics of each matched map's current serving runs, with the
+   * number of traces currently assigned to each topic in the window.
+   * Retired topics are not listed. `facets` holds per-(map, facet) trace
+   * counts by topic status.
    *
-   * The window applies to the trace start time. It defaults to the last
-   * 7 days and can span at most 93 days.
+   * When no map filter (`mapId`, `mapName`, `mapKind`) is passed, defaults
+   * to all live maps only. `mapName` searches both live maps and snapshots
+   * and returns results for all matching maps. `mapName` and `mapKind`
+   * match at most the newest 100 snapshots; pass `mapId` for older ones.
    *
-   * `filter` is a JSON array of filter conditions combined with AND.
-   * String matching is case-insensitive. Columns: `facetId`
-   * (stringOptions), `facetName` (string, stringOptions), `ruleId`
-   * (stringOptions), `stableId` (stringOptions), `name` (string, stringOptions).
-   * Facet and rule conditions also restrict `facets`.
+   * The window applies to the trace start time. It defaults to the last 7
+   * days for live maps (at most 30 days) or each snapshot's fixed window
+   * when querying snapshots. When matched maps use different windows and
+   * no explicit timestamps are passed, top-level `window` is `null` and
+   * each entry in `facets` carries its own `window`.
+   *
+   * Top-level query parameters (`mapId`, `mapName`, `mapKind`, `facetId`,
+   * `facetName`) are ANDed with `filter`. `filter` is a JSON array of
+   * filter conditions combined with AND. String matching is
+   * case-insensitive. Columns: `mapId` (stringOptions), `mapKind`
+   * (stringOptions), `mapName` (string, stringOptions), `facetId`
+   * (stringOptions), `facetName` (string, stringOptions), `stableId`
+   * (stringOptions), `name` (string, stringOptions).
    *
    * @param {LangfuseAPI.unstable.ListTopicsRequest} request
    * @param {Topics.RequestOptions} requestOptions - Request-specific configuration.
@@ -465,8 +856,19 @@ export class Topics {
     request: LangfuseAPI.unstable.ListTopicsRequest = {},
     requestOptions?: Topics.RequestOptions,
   ): Promise<core.WithRawResponse<LangfuseAPI.unstable.TopicList>> {
-    const { fromTimestamp, toTimestamp, filter, orderBy, page, limit } =
-      request;
+    const {
+      fromTimestamp,
+      toTimestamp,
+      mapId,
+      mapName,
+      mapKind,
+      facetId,
+      facetName,
+      filter,
+      orderBy,
+      page,
+      limit,
+    } = request;
     const _queryParams: Record<
       string,
       string | string[] | object | object[] | null
@@ -477,6 +879,26 @@ export class Topics {
 
     if (toTimestamp != null) {
       _queryParams["toTimestamp"] = toTimestamp;
+    }
+
+    if (mapId != null) {
+      _queryParams["mapId"] = mapId;
+    }
+
+    if (mapName != null) {
+      _queryParams["mapName"] = mapName;
+    }
+
+    if (mapKind != null) {
+      _queryParams["mapKind"] = mapKind;
+    }
+
+    if (facetId != null) {
+      _queryParams["facetId"] = facetId;
+    }
+
+    if (facetName != null) {
+      _queryParams["facetName"] = facetName;
     }
 
     if (filter != null) {
@@ -626,8 +1048,9 @@ export class Topics {
   /**
    * Unstable: Topics is in public beta. The shape may change without notice.
    *
-   * Get one topic of a facet's current map by its stable id. Retired
-   * topics are not found.
+   * Get one topic by its stable id. Retired topics are not found. When no
+   * map filter is passed, searches live maps first and falls back to
+   * snapshots.
    *
    * @param {string} topicStableId
    * @param {LangfuseAPI.unstable.GetTopicRequest} request
@@ -664,7 +1087,7 @@ export class Topics {
     request: LangfuseAPI.unstable.GetTopicRequest = {},
     requestOptions?: Topics.RequestOptions,
   ): Promise<core.WithRawResponse<LangfuseAPI.unstable.TopicWithStatus>> {
-    const { fromTimestamp, toTimestamp } = request;
+    const { fromTimestamp, toTimestamp, mapId, mapName, mapKind } = request;
     const _queryParams: Record<
       string,
       string | string[] | object | object[] | null
@@ -675,6 +1098,18 @@ export class Topics {
 
     if (toTimestamp != null) {
       _queryParams["toTimestamp"] = toTimestamp;
+    }
+
+    if (mapId != null) {
+      _queryParams["mapId"] = mapId;
+    }
+
+    if (mapName != null) {
+      _queryParams["mapName"] = mapName;
+    }
+
+    if (mapKind != null) {
+      _queryParams["mapKind"] = mapKind;
     }
 
     let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
@@ -808,397 +1243,33 @@ export class Topics {
   /**
    * Unstable: Topics is in public beta. The shape may change without notice.
    *
-   * List the project's Topics rules. A rule selects traces with an
-   * observation filter and a sampling rate, runs the facets in `facetIds`
-   * and keeps its own live topic map.
-   *
-   * `filter` is a JSON array of filter conditions combined with AND.
-   * String matching is case-insensitive. Columns: `id` (stringOptions),
-   * `name` (string, stringOptions).
-   *
-   * @param {LangfuseAPI.unstable.GetTopicRulesRequest} request
-   * @param {Topics.RequestOptions} requestOptions - Request-specific configuration.
-   *
-   * @throws {@link LangfuseAPI.unstable.BadRequestError}
-   * @throws {@link LangfuseAPI.unstable.UnauthorizedError}
-   * @throws {@link LangfuseAPI.unstable.AccessDeniedError}
-   * @throws {@link LangfuseAPI.unstable.NotFoundError}
-   * @throws {@link LangfuseAPI.unstable.MethodNotAllowedError}
-   * @throws {@link LangfuseAPI.unstable.TooManyRequestsError}
-   * @throws {@link LangfuseAPI.unstable.InternalServerError}
-   * @throws {@link LangfuseAPI.Error}
-   * @throws {@link LangfuseAPI.UnauthorizedError}
-   * @throws {@link LangfuseAPI.AccessDeniedError}
-   * @throws {@link LangfuseAPI.MethodNotAllowedError}
-   * @throws {@link LangfuseAPI.NotFoundError}
-   *
-   * @example
-   *     await client.unstable.topics.listRules()
-   */
-  public listRules(
-    request: LangfuseAPI.unstable.GetTopicRulesRequest = {},
-    requestOptions?: Topics.RequestOptions,
-  ): core.HttpResponsePromise<LangfuseAPI.unstable.TopicRuleList> {
-    return core.HttpResponsePromise.fromPromise(
-      this.__listRules(request, requestOptions),
-    );
-  }
-
-  private async __listRules(
-    request: LangfuseAPI.unstable.GetTopicRulesRequest = {},
-    requestOptions?: Topics.RequestOptions,
-  ): Promise<core.WithRawResponse<LangfuseAPI.unstable.TopicRuleList>> {
-    const { filter, page, limit } = request;
-    const _queryParams: Record<
-      string,
-      string | string[] | object | object[] | null
-    > = {};
-    if (filter != null) {
-      _queryParams["filter"] = filter;
-    }
-
-    if (page != null) {
-      _queryParams["page"] = page.toString();
-    }
-
-    if (limit != null) {
-      _queryParams["limit"] = limit.toString();
-    }
-
-    let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
-      this._options?.headers,
-      mergeOnlyDefinedHeaders({
-        Authorization: await this._getAuthorizationHeader(),
-        "X-Langfuse-Sdk-Name":
-          requestOptions?.xLangfuseSdkName ?? this._options?.xLangfuseSdkName,
-        "X-Langfuse-Sdk-Version":
-          requestOptions?.xLangfuseSdkVersion ??
-          this._options?.xLangfuseSdkVersion,
-        "X-Langfuse-Public-Key":
-          requestOptions?.xLangfusePublicKey ??
-          this._options?.xLangfusePublicKey,
-      }),
-      requestOptions?.headers,
-    );
-    const _response = await core.fetcher({
-      url: core.url.join(
-        (await core.Supplier.get(this._options.baseUrl)) ??
-          (await core.Supplier.get(this._options.environment)),
-        "/api/public/unstable/topic-rules",
-      ),
-      method: "GET",
-      headers: _headers,
-      queryParameters: { ..._queryParams, ...requestOptions?.queryParams },
-      timeoutMs:
-        requestOptions?.timeoutInSeconds != null
-          ? requestOptions.timeoutInSeconds * 1000
-          : 60000,
-      maxRetries: requestOptions?.maxRetries,
-      abortSignal: requestOptions?.abortSignal,
-    });
-    if (_response.ok) {
-      return {
-        data: _response.body as LangfuseAPI.unstable.TopicRuleList,
-        rawResponse: _response.rawResponse,
-      };
-    }
-
-    if (_response.error.reason === "status-code") {
-      switch (_response.error.statusCode) {
-        case 400:
-          throw new LangfuseAPI.unstable.BadRequestError(
-            _response.error.body as LangfuseAPI.unstable.PublicApiError,
-            _response.rawResponse,
-          );
-        case 401:
-          throw new LangfuseAPI.unstable.UnauthorizedError(
-            _response.error.body as LangfuseAPI.unstable.PublicApiError,
-            _response.rawResponse,
-          );
-        case 403:
-          throw new LangfuseAPI.unstable.AccessDeniedError(
-            _response.error.body as LangfuseAPI.unstable.PublicApiError,
-            _response.rawResponse,
-          );
-        case 404:
-          throw new LangfuseAPI.unstable.NotFoundError(
-            _response.error.body as LangfuseAPI.unstable.PublicApiError,
-            _response.rawResponse,
-          );
-        case 405:
-          throw new LangfuseAPI.unstable.MethodNotAllowedError(
-            _response.error.body as LangfuseAPI.unstable.PublicApiError,
-            _response.rawResponse,
-          );
-        case 429:
-          throw new LangfuseAPI.unstable.TooManyRequestsError(
-            _response.error.body as LangfuseAPI.unstable.PublicApiError,
-            _response.rawResponse,
-          );
-        case 500:
-          throw new LangfuseAPI.unstable.InternalServerError(
-            _response.error.body as LangfuseAPI.unstable.PublicApiError,
-            _response.rawResponse,
-          );
-        case 400:
-          throw new LangfuseAPI.Error(
-            _response.error.body as unknown,
-            _response.rawResponse,
-          );
-        case 401:
-          throw new LangfuseAPI.UnauthorizedError(
-            _response.error.body as unknown,
-            _response.rawResponse,
-          );
-        case 403:
-          throw new LangfuseAPI.AccessDeniedError(
-            _response.error.body as unknown,
-            _response.rawResponse,
-          );
-        case 405:
-          throw new LangfuseAPI.MethodNotAllowedError(
-            _response.error.body as unknown,
-            _response.rawResponse,
-          );
-        case 404:
-          throw new LangfuseAPI.NotFoundError(
-            _response.error.body as unknown,
-            _response.rawResponse,
-          );
-        default:
-          throw new errors.LangfuseAPIError({
-            statusCode: _response.error.statusCode,
-            body: _response.error.body,
-            rawResponse: _response.rawResponse,
-          });
-      }
-    }
-
-    switch (_response.error.reason) {
-      case "non-json":
-        throw new errors.LangfuseAPIError({
-          statusCode: _response.error.statusCode,
-          body: _response.error.rawBody,
-          rawResponse: _response.rawResponse,
-        });
-      case "timeout":
-        throw new errors.LangfuseAPITimeoutError(
-          "Timeout exceeded when calling GET /api/public/unstable/topic-rules.",
-        );
-      case "unknown":
-        throw new errors.LangfuseAPIError({
-          message: _response.error.errorMessage,
-          rawResponse: _response.rawResponse,
-        });
-    }
-  }
-
-  /**
-   * Unstable: Topics is in public beta. The shape may change without notice.
-   *
-   * Get one Topics rule by id.
-   *
-   * @param {string} ruleId
-   * @param {Record<string, never>} request - Takes no fields yet. Reserves the position for query parameters that later API versions may add, so `requestOptions` never moves.
-   * @param {Topics.RequestOptions} requestOptions - Request-specific configuration.
-   *
-   * @throws {@link LangfuseAPI.unstable.BadRequestError}
-   * @throws {@link LangfuseAPI.unstable.UnauthorizedError}
-   * @throws {@link LangfuseAPI.unstable.AccessDeniedError}
-   * @throws {@link LangfuseAPI.unstable.NotFoundError}
-   * @throws {@link LangfuseAPI.unstable.MethodNotAllowedError}
-   * @throws {@link LangfuseAPI.unstable.TooManyRequestsError}
-   * @throws {@link LangfuseAPI.unstable.InternalServerError}
-   * @throws {@link LangfuseAPI.Error}
-   * @throws {@link LangfuseAPI.UnauthorizedError}
-   * @throws {@link LangfuseAPI.AccessDeniedError}
-   * @throws {@link LangfuseAPI.MethodNotAllowedError}
-   * @throws {@link LangfuseAPI.NotFoundError}
-   *
-   * @example
-   *     await client.unstable.topics.getRule("ruleId")
-   */
-  public getRule(
-    ruleId: string,
-    request: Record<string, never> = {},
-    requestOptions?: Topics.RequestOptions,
-  ): core.HttpResponsePromise<LangfuseAPI.unstable.TopicRule> {
-    return core.HttpResponsePromise.fromPromise(
-      this.__getRule(ruleId, requestOptions),
-    );
-  }
-
-  private async __getRule(
-    ruleId: string,
-    requestOptions?: Topics.RequestOptions,
-  ): Promise<core.WithRawResponse<LangfuseAPI.unstable.TopicRule>> {
-    let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
-      this._options?.headers,
-      mergeOnlyDefinedHeaders({
-        Authorization: await this._getAuthorizationHeader(),
-        "X-Langfuse-Sdk-Name":
-          requestOptions?.xLangfuseSdkName ?? this._options?.xLangfuseSdkName,
-        "X-Langfuse-Sdk-Version":
-          requestOptions?.xLangfuseSdkVersion ??
-          this._options?.xLangfuseSdkVersion,
-        "X-Langfuse-Public-Key":
-          requestOptions?.xLangfusePublicKey ??
-          this._options?.xLangfusePublicKey,
-      }),
-      requestOptions?.headers,
-    );
-    const _response = await core.fetcher({
-      url: core.url.join(
-        (await core.Supplier.get(this._options.baseUrl)) ??
-          (await core.Supplier.get(this._options.environment)),
-        `/api/public/unstable/topic-rules/${encodeURIComponent(ruleId)}`,
-      ),
-      method: "GET",
-      headers: _headers,
-      queryParameters: requestOptions?.queryParams,
-      timeoutMs:
-        requestOptions?.timeoutInSeconds != null
-          ? requestOptions.timeoutInSeconds * 1000
-          : 60000,
-      maxRetries: requestOptions?.maxRetries,
-      abortSignal: requestOptions?.abortSignal,
-    });
-    if (_response.ok) {
-      return {
-        data: _response.body as LangfuseAPI.unstable.TopicRule,
-        rawResponse: _response.rawResponse,
-      };
-    }
-
-    if (_response.error.reason === "status-code") {
-      switch (_response.error.statusCode) {
-        case 400:
-          throw new LangfuseAPI.unstable.BadRequestError(
-            _response.error.body as LangfuseAPI.unstable.PublicApiError,
-            _response.rawResponse,
-          );
-        case 401:
-          throw new LangfuseAPI.unstable.UnauthorizedError(
-            _response.error.body as LangfuseAPI.unstable.PublicApiError,
-            _response.rawResponse,
-          );
-        case 403:
-          throw new LangfuseAPI.unstable.AccessDeniedError(
-            _response.error.body as LangfuseAPI.unstable.PublicApiError,
-            _response.rawResponse,
-          );
-        case 404:
-          throw new LangfuseAPI.unstable.NotFoundError(
-            _response.error.body as LangfuseAPI.unstable.PublicApiError,
-            _response.rawResponse,
-          );
-        case 405:
-          throw new LangfuseAPI.unstable.MethodNotAllowedError(
-            _response.error.body as LangfuseAPI.unstable.PublicApiError,
-            _response.rawResponse,
-          );
-        case 429:
-          throw new LangfuseAPI.unstable.TooManyRequestsError(
-            _response.error.body as LangfuseAPI.unstable.PublicApiError,
-            _response.rawResponse,
-          );
-        case 500:
-          throw new LangfuseAPI.unstable.InternalServerError(
-            _response.error.body as LangfuseAPI.unstable.PublicApiError,
-            _response.rawResponse,
-          );
-        case 400:
-          throw new LangfuseAPI.Error(
-            _response.error.body as unknown,
-            _response.rawResponse,
-          );
-        case 401:
-          throw new LangfuseAPI.UnauthorizedError(
-            _response.error.body as unknown,
-            _response.rawResponse,
-          );
-        case 403:
-          throw new LangfuseAPI.AccessDeniedError(
-            _response.error.body as unknown,
-            _response.rawResponse,
-          );
-        case 405:
-          throw new LangfuseAPI.MethodNotAllowedError(
-            _response.error.body as unknown,
-            _response.rawResponse,
-          );
-        case 404:
-          throw new LangfuseAPI.NotFoundError(
-            _response.error.body as unknown,
-            _response.rawResponse,
-          );
-        default:
-          throw new errors.LangfuseAPIError({
-            statusCode: _response.error.statusCode,
-            body: _response.error.body,
-            rawResponse: _response.rawResponse,
-          });
-      }
-    }
-
-    switch (_response.error.reason) {
-      case "non-json":
-        throw new errors.LangfuseAPIError({
-          statusCode: _response.error.statusCode,
-          body: _response.error.rawBody,
-          rawResponse: _response.rawResponse,
-        });
-      case "timeout":
-        throw new errors.LangfuseAPITimeoutError(
-          "Timeout exceeded when calling GET /api/public/unstable/topic-rules/{ruleId}.",
-        );
-      case "unknown":
-        throw new errors.LangfuseAPIError({
-          message: _response.error.errorMessage,
-          rawResponse: _response.rawResponse,
-        });
-    }
-  }
-
-  /**
-   * Unstable: Topics is in public beta. The shape may change without notice.
-   *
    * List the current Topics summary per trace and facet: what the trace
-   * is about from the facet's perspective. Summaries are shared by all
-   * rules. A trace that was re-summarized lists only its latest summary.
+   * is about from the facet's perspective. A trace that was re-summarized
+   * lists only its latest summary.
    *
-   * The window applies to the trace start time. It defaults to the last
-   * 7 days and can span at most 30 days, starting no earlier than the
-   * plan's data access window. Without `fromTimestamp` and `toTimestamp`,
-   * a `traceId` `any of` filter reads the listed traces at their own start
-   * time within the last 93 days. Rows are ordered by trace start time.
+   * The window applies to the trace start time. It defaults to the last 7
+   * days for live maps (at most 30 days, floored by the plan's data access
+   * window) or each snapshot's fixed window when querying snapshots.
+   * Without `fromTimestamp` and `toTimestamp`, a `traceId` filter reads
+   * the listed traces at their own start time within the last 93 days.
+   * Without timestamps, matched maps must share one window; maps with
+   * different windows (for example several snapshots) return 400
+   * `invalid_query` with the candidate `mapId`s. `mapName` and `mapKind`
+   * match at most the newest 100 snapshots; pass `mapId` for older ones.
    *
    * Each request scans a bounded number of candidate rows. A page shorter
    * than `limit` (even an empty one) with a `meta.cursor` does not
    * indicate completion; continue with the cursor until it is null.
    *
-   * Only active facets (attached to a Topics rule, or all facets if the
-   * project has no rule) are read. Traces Topics never processed are not
-   * listed.
-   *
-   * `filter` is a JSON array of filter conditions combined with AND, with
-   * at most 100 `traceId` values. Columns: `traceId`, `facetId`, `facetName`, `ruleId`, `environment`
-   * (stringOptions), `timestamp`, `createdAt` (datetime), `state`,
+   * Top-level query parameters (`mapId`, `mapName`, `mapKind`, `facetId`,
+   * `facetName`, `topicStableId`, `topicName`, `traceId`, `state`,
+   * `assignmentStatus`) are ANDed with `filter`. `filter` is a JSON array
+   * of filter conditions combined with AND, with at most 100 `traceId`
+   * values. Columns: `traceId`, `mapId`, `mapKind`, `mapName`, `facetId`,
+   * `facetName`, `environment` (stringOptions; `mapName` also supports
+   * string), `timestamp`, `createdAt` (datetime), `state`,
    * `topicStableId`, `topicName` (stringOptions), `assignmentStatus`
-   * (stringOptions, `any of` only). An unknown `topicName` matches nothing under `any of`
-   * and is ignored under `none of`.
-   *
-   * `state` values: `complete` (summarized), `not_applicable` (the facet
-   * does not apply to the trace), `insufficient_input` (too little input
-   * to summarize), `empty_input` (no usable text in the trace),
-   * `input_too_large` (trace text exceeded the Topics input limit).
-   * `assignmentStatus` values: `assigned`, `outlier` (no
-   * topic fits), `awaiting_map` (summarized, not yet assigned).
-   *
-   * Common questions:
-   * - Summaries of specific traces: `traceId` `any of` the trace ids.
-   * - Summaries of a topic's traces: `topicStableId` or `topicName`.
-   * - Traces without a topic yet: `assignmentStatus` `any of` `["awaiting_map", "outlier"]`.
+   * (stringOptions, `any of` only).
    *
    * @param {LangfuseAPI.unstable.GetTopicSummariesRequest} request
    * @param {Topics.RequestOptions} requestOptions - Request-specific configuration.
@@ -1235,6 +1306,16 @@ export class Topics {
     const {
       fromTimestamp,
       toTimestamp,
+      mapId,
+      mapName,
+      mapKind,
+      facetId,
+      facetName,
+      topicStableId,
+      topicName,
+      traceId,
+      state,
+      assignmentStatus,
       filter,
       truncateSummaries,
       orderBy,
@@ -1251,6 +1332,46 @@ export class Topics {
 
     if (toTimestamp != null) {
       _queryParams["toTimestamp"] = toTimestamp;
+    }
+
+    if (mapId != null) {
+      _queryParams["mapId"] = mapId;
+    }
+
+    if (mapName != null) {
+      _queryParams["mapName"] = mapName;
+    }
+
+    if (mapKind != null) {
+      _queryParams["mapKind"] = mapKind;
+    }
+
+    if (facetId != null) {
+      _queryParams["facetId"] = facetId;
+    }
+
+    if (facetName != null) {
+      _queryParams["facetName"] = facetName;
+    }
+
+    if (topicStableId != null) {
+      _queryParams["topicStableId"] = topicStableId;
+    }
+
+    if (topicName != null) {
+      _queryParams["topicName"] = topicName;
+    }
+
+    if (traceId != null) {
+      _queryParams["traceId"] = traceId;
+    }
+
+    if (state != null) {
+      _queryParams["state"] = state;
+    }
+
+    if (assignmentStatus != null) {
+      _queryParams["assignmentStatus"] = assignmentStatus;
     }
 
     if (filter != null) {
@@ -1404,35 +1525,34 @@ export class Topics {
   /**
    * Unstable: Topics is in public beta. The shape may change without notice.
    *
-   * List the current topic per trace, facet and rule on each rule's live
-   * map: `assigned` with its topic, or `outlier` when no topic fits.
-   * Summarized traces that are not assigned yet are not listed; find
-   * them through `GET /topic-summaries` with `assignmentStatus`.
+   * List the current topic assignment per trace, facet, and map:
+   * `assigned` with its topic, or `outlier` when no topic fits. Defaults
+   * to all live maps unless `mapId`, `mapName`, or `mapKind` targets a
+   * snapshot. Summarized traces that are not assigned yet are not listed;
+   * find them through `GET /topic-summaries` with `assignmentStatus`.
    *
-   * The window applies to the trace start time. It defaults to the last
-   * 7 days and can span at most 30 days, starting no earlier than the
-   * plan's data access window. Without `fromTimestamp` and `toTimestamp`,
-   * a `traceId` `any of` filter reads the listed traces at their own start
-   * time within the last 93 days. Rows are ordered by trace start time.
+   * The window applies to the trace start time. It defaults to the last 7
+   * days for live maps (at most 30 days, floored by the plan's data access
+   * window) or each snapshot's fixed window when querying snapshots.
+   * Without `fromTimestamp` and `toTimestamp`, a `traceId` filter reads
+   * the listed traces at their own start time within the last 93 days.
+   * Without timestamps, matched maps must share one window; maps with
+   * different windows (for example several snapshots) return 400
+   * `invalid_query` with the candidate `mapId`s. `mapName` and `mapKind`
+   * match at most the newest 100 snapshots; pass `mapId` for older ones.
    *
    * Each request scans a bounded number of candidate rows. A page shorter
    * than `limit` (even an empty one) with a `meta.cursor` does not
    * indicate completion; continue with the cursor until it is null.
    *
-   * Only active facets (attached to a Topics rule, or all facets if the
-   * project has no rule) are read. Traces Topics never processed are not
-   * listed.
-   *
-   * `filter` is a JSON array of filter conditions combined with AND, with
-   * at most 100 `traceId` values. Columns: `traceId`, `facetId`, `facetName`, `ruleId`, `environment`,
-   * `topicStableId`, `topicName` (stringOptions), `status` (stringOptions,
-   * `any of` only: `assigned`, `outlier`), `timestamp`, `createdAt` (datetime). An
-   * unknown `topicName` matches nothing under `any of` and is ignored
-   * under `none of`.
-   *
-   * Common questions:
-   * - Topics of specific traces: `traceId` `any of` the trace ids.
-   * - Traces in a topic: `topicStableId` or `topicName`.
+   * Top-level query parameters (`mapId`, `mapName`, `mapKind`, `facetId`,
+   * `facetName`, `topicStableId`, `topicName`, `traceId`, `status`) are
+   * ANDed with `filter`. `filter` is a JSON array of filter conditions
+   * combined with AND, with at most 100 `traceId` values. Columns:
+   * `traceId`, `mapId`, `mapKind`, `mapName`, `facetId`, `facetName`,
+   * `environment`, `topicStableId`, `topicName` (stringOptions; `mapName`
+   * also supports string), `status` (stringOptions, `any of` only:
+   * `assigned`, `outlier`), `timestamp`, `createdAt` (datetime).
    *
    * @param {LangfuseAPI.unstable.GetTopicAssignmentsRequest} request
    * @param {Topics.RequestOptions} requestOptions - Request-specific configuration.
@@ -1466,8 +1586,23 @@ export class Topics {
     request: LangfuseAPI.unstable.GetTopicAssignmentsRequest = {},
     requestOptions?: Topics.RequestOptions,
   ): Promise<core.WithRawResponse<LangfuseAPI.unstable.TopicAssignmentList>> {
-    const { fromTimestamp, toTimestamp, filter, orderBy, limit, cursor } =
-      request;
+    const {
+      fromTimestamp,
+      toTimestamp,
+      mapId,
+      mapName,
+      mapKind,
+      facetId,
+      facetName,
+      topicStableId,
+      topicName,
+      traceId,
+      status,
+      filter,
+      orderBy,
+      limit,
+      cursor,
+    } = request;
     const _queryParams: Record<
       string,
       string | string[] | object | object[] | null
@@ -1478,6 +1613,42 @@ export class Topics {
 
     if (toTimestamp != null) {
       _queryParams["toTimestamp"] = toTimestamp;
+    }
+
+    if (mapId != null) {
+      _queryParams["mapId"] = mapId;
+    }
+
+    if (mapName != null) {
+      _queryParams["mapName"] = mapName;
+    }
+
+    if (mapKind != null) {
+      _queryParams["mapKind"] = mapKind;
+    }
+
+    if (facetId != null) {
+      _queryParams["facetId"] = facetId;
+    }
+
+    if (facetName != null) {
+      _queryParams["facetName"] = facetName;
+    }
+
+    if (topicStableId != null) {
+      _queryParams["topicStableId"] = topicStableId;
+    }
+
+    if (topicName != null) {
+      _queryParams["topicName"] = topicName;
+    }
+
+    if (traceId != null) {
+      _queryParams["traceId"] = traceId;
+    }
+
+    if (status != null) {
+      _queryParams["status"] = status;
     }
 
     if (filter != null) {
