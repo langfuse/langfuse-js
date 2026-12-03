@@ -13,7 +13,7 @@ export interface GetMetricsV2Request {
    * JSON string containing the query parameters with the following structure:
    * ```json
    * {
-   *   "view": string,           // Required. One of "observations", "scores-numeric", "scores-boolean", "scores-categorical"
+   *   "view": string,           // Required. One of "observations", "scores-numeric", "scores-boolean", "scores-categorical", "billable-units"
    *   "dimensions": [           // Optional. Default: []
    *     {
    *       "field": string       // Field to group by (see available dimensions above)
@@ -27,7 +27,7 @@ export interface GetMetricsV2Request {
    *   ],
    *   "filters": [              // Optional. Default: []
    *     {
-   *       "column": string,     // Column to filter on (any dimension field)
+   *       "column": string,     // Column to filter on (any dimension field, or "metadata" for keyed metadata filters, which take stringObject or numberObject filters; the billable-units view has no metadata)
    *       "operator": string,   // Operator based on type:
    *                             // - datetime: ">", "<", ">=", "<="
    *                             // - string: "=", "contains", "does not contain", "starts with", "ends with"
