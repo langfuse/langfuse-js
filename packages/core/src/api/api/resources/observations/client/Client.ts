@@ -63,10 +63,15 @@ export class Observations {
   /**
    * Get a list of observations with cursor-based pagination and flexible field selection.
    *
+   * Together with OpenTelemetry ingestion and Metrics API v2, this is the only real-time read path. Other public API endpoints can delay data by about 10 minutes.
+   *
    * ## Cursor-based Pagination
    * This endpoint uses cursor-based pagination for efficient traversal of large datasets.
    * The cursor is returned in the response metadata and should be passed in subsequent requests
-   * to retrieve the next page of results.
+   * to retrieve the next page of results. The `limit` parameter is a maximum: a page may contain
+   * fewer items than the requested limit, including zero items, while `meta.cursor` is present.
+   * Continue requesting pages until `meta.cursor` is absent.
+   * Requests without a lower start-time bound may search only from January 1, 2020.
    *
    * ## Field Selection
    * Use the `fields` parameter to control which observation fields are returned:
@@ -85,7 +90,7 @@ export class Observations {
    *
    * ## Filters
    * Multiple filtering options are available via query parameters or the structured `filter` parameter.
-   * When using the `filter` parameter, it takes precedence over individual query parameter filters.
+   * A condition in the `filter` parameter replaces the query parameter for the same field. Query parameters for other fields still apply. A `startTime` condition replaces both `fromStartTime` and `toStartTime`.
    *
    * @param {LangfuseAPI.GetObservationsV2Request} request
    * @param {Observations.RequestOptions} requestOptions - Request-specific configuration.

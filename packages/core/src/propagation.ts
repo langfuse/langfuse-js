@@ -19,6 +19,8 @@ import {
   LangfuseOtelSpanAttributes,
 } from "./constants.js";
 import { getGlobalLogger } from "./logger/index.js";
+import { SkillReference } from "./types.js";
+import { serializeMetadataValue } from "./utils.js";
 
 type CorrelatedKey =
   | "userId"
@@ -28,6 +30,7 @@ type CorrelatedKey =
   | "tags"
   | "traceName"
   | "environment"
+  | "skillsAvailable"
   | "promptName"
   | "promptVersion";
 
@@ -53,7 +56,10 @@ type PropagatedExperimentAttributes = {
   experimentItemRootObservationId: string;
 };
 
-export const LangfuseOtelContextKeys: Record<PropagatedKey, symbol> = {
+export const LangfuseOtelContextKeys: Record<
+  PropagatedKey | "attachSkills",
+  symbol
+> = {
   userId: createContextKey("langfuse_user_id"),
   sessionId: createContextKey("langfuse_session_id"),
   metadata: createContextKey("langfuse_metadata"),
@@ -61,6 +67,8 @@ export const LangfuseOtelContextKeys: Record<PropagatedKey, symbol> = {
   tags: createContextKey("langfuse_tags"),
   traceName: createContextKey("langfuse_trace_name"),
   environment: createContextKey("langfuse_environment"),
+  skillsAvailable: createContextKey("langfuse_skills_available"),
+  attachSkills: createContextKey("langfuse_skills_enabled"),
   promptName: createContextKey("langfuse_prompt_name"),
   promptVersion: createContextKey("langfuse_prompt_version"),
 
@@ -169,12 +177,16 @@ export interface PropagateAttributesParams {
 
   /**
    * Additional key-value metadata to propagate to all spans.
-   * - Keys and values must be strings
-   * - All values must be ≤200 characters
+   * - Every value is JSON-encoded, strings included, the same way as
+   *   observation metadata (e.g. `"prod"` → `'"prod"'`, `"123"` → `'"123"'`,
+   *   `42` → `"42"`, `[1, "a"]` → `'[1,"a"]'`), so the server keeps the
+   *   string `"123"` apart from the number `123`
+   * - `null`, `undefined`, functions and symbols are dropped with a warning
+   * - Encoded values must be ≤200 characters, otherwise they are dropped with a warning
    * - Use for dimensions like internal correlating identifiers
-   * - AVOID: large payloads, sensitive data, non-string values (will be dropped with warning)
+   * - AVOID: large payloads, sensitive data
    */
-  metadata?: Record<string, string>;
+  metadata?: Record<string, unknown>;
 
   /**
    * Version identifier for parts of your application that are independently versioned, e.g. agents
@@ -220,6 +232,21 @@ export interface PropagateAttributesParams {
    * set directly on an observation takes precedence over the propagated one.
    */
   prompt?: PropagatedPromptInput;
+
+  /**
+   * Skills available to generations in this scope, provided as names and optional versions.
+   * Updates the active observation and propagates to new child spans.
+   * Nested lists replace the outer list; an empty array clears it.
+   * Local to this process, even when asBaggage is enabled.
+   */
+  skillsAvailable?: SkillReference[];
+
+  /**
+   * Attach the processor's skills.available to new spans in this scope.
+   * Affects tracing only; explicit skillsAvailable take precedence.
+   * Nested scopes can opt out with false. Never sent as an attribute or baggage.
+   */
+  attachSkills?: boolean;
 
   /**
    * If true, propagates attributes using OpenTelemetry baggage for
@@ -359,8 +386,9 @@ export interface PropagateAttributesParams {
  * ```
  *
  * @remarks
- * - **Validation**: Attribute values (userId, sessionId, metadata values) must be
- *   strings ≤200 characters. Environment must be a lowercase alphanumeric string
+ * - **Validation**: Attribute values (userId, sessionId, version, traceName, tags)
+ *   must be strings ≤200 characters. Metadata values are JSON-encoded, strings
+ *   included, and must be ≤200 characters after encoding. Environment must be a lowercase alphanumeric string
  *   with optional hyphens or underscores, must be ≤40 characters, and must not start
  *   with `langfuse`. Invalid values will be dropped with a warning logged.
  * - **OpenTelemetry**: This uses OpenTelemetry context propagation under the hood,
@@ -389,6 +417,8 @@ export function propagateAttributes<
     traceName,
     environment,
     prompt,
+    skillsAvailable,
+    attachSkills,
     _internalExperiment,
   } = params;
 
@@ -492,17 +522,19 @@ export function propagateAttributes<
 
   // Validate and set metadata
   if (metadata) {
-    // Filter metadata to only include valid string values
     const validatedMetadata: Record<string, string> = {};
 
     for (const [key, value] of Object.entries(metadata)) {
+      const serialized = serializePropagatedMetadataValue(key, value);
+
       if (
+        serialized !== undefined &&
         isValidPropagatedString({
-          value: value,
+          value: serialized,
           attributeName: `metadata.${key}`,
         })
       ) {
-        validatedMetadata[key] = value;
+        validatedMetadata[key] = serialized;
       }
     }
 
@@ -537,6 +569,26 @@ export function propagateAttributes<
         asBaggage,
       });
     }
+  }
+
+  if (skillsAvailable !== undefined) {
+    const serialized = serializeAvailableSkills(skillsAvailable);
+    if (serialized !== null) {
+      context = setPropagatedAttribute({
+        key: "skillsAvailable",
+        value: serialized,
+        context,
+        span,
+        asBaggage: false,
+      });
+    }
+  }
+
+  if (typeof attachSkills === "boolean") {
+    context = context.setValue(
+      LangfuseOtelContextKeys.attachSkills,
+      attachSkills,
+    );
   }
 
   // Handle experiment attributes
@@ -603,6 +655,22 @@ function extractPropagatedPrompt(
   }
 
   return { name, version };
+}
+
+/** Serialize skill references for the ingestion wire format. @internal */
+export function serializeAvailableSkills(
+  value: SkillReference[] | undefined,
+): string | null {
+  if (value === undefined) return null;
+
+  try {
+    return JSON.stringify(value);
+  } catch {
+    getGlobalLogger().warn(
+      "Could not serialize skill references. Dropping value.",
+    );
+    return null;
+  }
 }
 
 export function getPropagatedAttributesFromContext(
@@ -708,6 +776,15 @@ export function getPropagatedAttributesFromContext(
     propagatedAttributes[spanKey] = promptVersion;
   }
 
+  const skillsAvailable = context.getValue(
+    LangfuseOtelContextKeys["skillsAvailable"],
+  );
+  if (typeof skillsAvailable === "string") {
+    propagatedAttributes[
+      LangfuseOtelSpanAttributes.OBSERVATION_SKILLS_AVAILABLE
+    ] = skillsAvailable;
+  }
+
   const metadata = context.getValue(LangfuseOtelContextKeys["metadata"]);
   if (metadata && typeof metadata === "object" && metadata !== null) {
     for (const [k, v] of Object.entries(metadata)) {
@@ -754,6 +831,7 @@ type SetPropagatedAttributeParams = {
         | "traceName"
         | "environment"
         | "promptName"
+        | "skillsAvailable"
         | ExperimentKey;
       value: string;
     }
@@ -810,7 +888,7 @@ function setPropagatedAttribute(params: SetPropagatedAttributeParams): Context {
   }
 
   // Set on baggage
-  if (asBaggage) {
+  if (asBaggage && key !== "skillsAvailable") {
     const baggageKey = getBaggageKeyForPropagatedKey(key);
     let baggage =
       propagation.getBaggage(context) || propagation.createBaggage();
@@ -885,6 +963,21 @@ function getContextMergedMetadata(
   } else {
     return newMetadata;
   }
+}
+
+function serializePropagatedMetadataValue(
+  key: string,
+  value: unknown,
+): string | undefined {
+  const serialized = serializeMetadataValue(value);
+
+  if (serialized === undefined) {
+    getGlobalLogger().warn(
+      `Propagated attribute 'metadata.${key}' is ${value == null ? String(value) : "not JSON-serializable"}. Dropping value.`,
+    );
+  }
+
+  return serialized;
 }
 
 function isValidPropagatedString(params: {
@@ -962,6 +1055,8 @@ function getSpanKeyForPropagatedKey(key: PropagatedKey): string {
       return LangfuseOtelSpanAttributes.TRACE_NAME;
     case "environment":
       return LangfuseOtelSpanAttributes.ENVIRONMENT;
+    case "skillsAvailable":
+      return LangfuseOtelSpanAttributes.OBSERVATION_SKILLS_AVAILABLE;
     case "metadata":
       return LangfuseOtelSpanAttributes.TRACE_METADATA;
     case "tags":
@@ -992,7 +1087,9 @@ function getSpanKeyForPropagatedKey(key: PropagatedKey): string {
   }
 }
 
-function getBaggageKeyForPropagatedKey(key: PropagatedKey): string {
+function getBaggageKeyForPropagatedKey(
+  key: Exclude<PropagatedKey, "skillsAvailable">,
+): string {
   // baggage keys must be snake case for correct cross service propagation
   // second service might run Python SDK that is expecting snake case keys
   switch (key) {

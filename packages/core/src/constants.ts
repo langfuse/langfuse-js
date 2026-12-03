@@ -25,6 +25,7 @@ export enum LangfuseOtelSpanAttributes {
   OBSERVATION_STATUS_MESSAGE = "langfuse.observation.status_message",
   OBSERVATION_INPUT = "langfuse.observation.input",
   OBSERVATION_OUTPUT = "langfuse.observation.output",
+  OBSERVATION_SKILLS_AVAILABLE = "langfuse.observation.skills_available",
 
   // Langfuse-observation of type Generation attributes
   OBSERVATION_COMPLETION_START_TIME = "langfuse.observation.completion_start_time",
@@ -54,6 +55,7 @@ export enum LangfuseOtelSpanAttributes {
   EXPERIMENT_ITEM_EXPECTED_OUTPUT = "langfuse.experiment.item.expected_output",
   EXPERIMENT_ITEM_METADATA = "langfuse.experiment.item.metadata",
   EXPERIMENT_ITEM_ROOT_OBSERVATION_ID = "langfuse.experiment.item.root_observation_id",
+  EXPERIMENT_ITEM_VERSION = "langfuse.experiment.item.version",
 
   // Compatibility - Map properties that were documented in https://langfuse.com/docs/opentelemetry/get-started#property-mapping,
   // but have a new assignment

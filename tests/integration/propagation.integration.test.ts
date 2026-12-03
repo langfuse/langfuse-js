@@ -176,22 +176,22 @@ describe("propagateAttributes", () => {
         child1?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.experiment`
         ],
-      ).toBe("variant_a");
+      ).toBe('"variant_a"');
       expect(
         child1?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.version`
         ],
-      ).toBe("1.0");
+      ).toBe('"1.0"');
       expect(
         child2?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.experiment`
         ],
-      ).toBe("variant_a");
+      ).toBe('"variant_a"');
       expect(
         child2?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.version`
         ],
-      ).toBe("1.0");
+      ).toBe('"1.0"');
     });
 
     it("should propagate all attributes together", async () => {
@@ -230,10 +230,10 @@ describe("propagateAttributes", () => {
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.experiment`
         ],
-      ).toBe("test");
+      ).toBe('"test"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.env`],
-      ).toBe("prod");
+      ).toBe('"prod"');
     });
 
     it("should maintain return value", async () => {
@@ -303,10 +303,10 @@ describe("propagateAttributes", () => {
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.experiment`
         ],
-      ).toBe("test");
+      ).toBe('"test"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.env`],
-      ).toBe("prod");
+      ).toBe('"prod"');
     });
   });
 
@@ -818,7 +818,7 @@ describe("propagateAttributes", () => {
       ]);
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.env`],
-      ).toBe("prod");
+      ).toBe('"prod"');
     });
   });
 
@@ -843,10 +843,10 @@ describe("propagateAttributes", () => {
       // Child should have both key1 and key2
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key2`],
-      ).toBe("value2");
+      ).toBe('"value2"');
     });
 
     it("should allow metadata values to be overwritten by subsequent calls", async () => {
@@ -869,7 +869,7 @@ describe("propagateAttributes", () => {
       // Newer value should override
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value2");
+      ).toBe('"value2"');
     });
 
     it("should preserve existing metadata when adding new keys", async () => {
@@ -898,7 +898,7 @@ describe("propagateAttributes", () => {
         child1?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.existing`
         ],
-      ).toBe("value");
+      ).toBe('"value"');
       expect(
         child1?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.new`],
       ).toBeUndefined();
@@ -908,10 +908,10 @@ describe("propagateAttributes", () => {
         child2?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.existing`
         ],
-      ).toBe("value");
+      ).toBe('"value"');
       expect(
         child2?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.new`],
-      ).toBe("value2");
+      ).toBe('"value2"');
     });
 
     it("should merge metadata across nested contexts", async () => {
@@ -951,12 +951,12 @@ describe("propagateAttributes", () => {
         spanOuter1?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.level`
         ],
-      ).toBe("outer");
+      ).toBe('"outer"');
       expect(
         spanOuter1?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.shared`
         ],
-      ).toBe("outer");
+      ).toBe('"outer"');
       expect(
         spanOuter1?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.extra`
@@ -968,29 +968,29 @@ describe("propagateAttributes", () => {
         spanInner?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.level`
         ],
-      ).toBe("outer");
+      ).toBe('"outer"');
       expect(
         spanInner?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.shared`
         ],
-      ).toBe("inner");
+      ).toBe('"inner"');
       expect(
         spanInner?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.extra`
         ],
-      ).toBe("inner");
+      ).toBe('"inner"');
 
       // spanOuter2: {level: "outer", shared: "outer"} (restored)
       expect(
         spanOuter2?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.level`
         ],
-      ).toBe("outer");
+      ).toBe('"outer"');
       expect(
         spanOuter2?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.shared`
         ],
-      ).toBe("outer");
+      ).toBe('"outer"');
       expect(
         spanOuter2?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.extra`
@@ -1020,13 +1020,13 @@ describe("propagateAttributes", () => {
       // All three keys should be present
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key2`],
-      ).toBe("value2");
+      ).toBe('"value2"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key3`],
-      ).toBe("value3");
+      ).toBe('"value3"');
     });
 
     it("should handle empty metadata object in merge", async () => {
@@ -1049,7 +1049,7 @@ describe("propagateAttributes", () => {
       // key1 should still be present
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
     });
 
     it("should handle undefined metadata in subsequent calls", async () => {
@@ -1072,7 +1072,7 @@ describe("propagateAttributes", () => {
       // Both metadata and userId should be present
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
       expect(child?.attributes[LangfuseOtelSpanAttributes.TRACE_USER_ID]).toBe(
         "user123",
       );
@@ -1103,12 +1103,12 @@ describe("propagateAttributes", () => {
       // valid and additional should be present, invalid should be dropped
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.valid`],
-      ).toBe("ok");
+      ).toBe('"ok"');
       expect(
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.additional`
         ],
-      ).toBe("value");
+      ).toBe('"value"');
       expect(
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.invalid`
@@ -1145,10 +1145,10 @@ describe("propagateAttributes", () => {
       );
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key2`],
-      ).toBe("value2");
+      ).toBe('"value2"');
     });
 
     it("should merge metadata when only metadata is being updated", async () => {
@@ -1184,10 +1184,10 @@ describe("propagateAttributes", () => {
       ).toBe("session1");
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key2`],
-      ).toBe("value2");
+      ).toBe('"value2"');
     });
   });
 
@@ -1413,12 +1413,12 @@ describe("propagateAttributes", () => {
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.valid_key`
         ],
-      ).toBe("valid_value");
+      ).toBe('"valid_value"');
       expect(
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.another_valid`
         ],
-      ).toBe("ok");
+      ).toBe('"ok"');
       expect(
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.invalid_key`
@@ -1452,12 +1452,12 @@ describe("propagateAttributes", () => {
                 const key1Entry = entries.find(
                   ([key]) => key === "langfuse_metadata_key1",
                 );
-                expect(key1Entry?.[1].value).toBe("value1");
+                expect(key1Entry?.[1].value).toBe('"value1"');
 
                 const key2Entry = entries.find(
                   ([key]) => key === "langfuse_metadata_key2",
                 );
-                expect(key2Entry?.[1].value).toBe("value2");
+                expect(key2Entry?.[1].value).toBe('"value2"');
 
                 // Child span should also have both metadata keys
                 const child = startObservation("child");
@@ -1475,10 +1475,10 @@ describe("propagateAttributes", () => {
 
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key2`],
-      ).toBe("value2");
+      ).toBe('"value2"');
     });
 
     it("should set baggage when asBaggage=true", async () => {
@@ -1535,7 +1535,7 @@ describe("propagateAttributes", () => {
             const envEntry = entries.find(
               ([key]) => key === "langfuse_metadata_env",
             );
-            expect(envEntry?.[1].value).toBe("test");
+            expect(envEntry?.[1].value).toBe('"test"');
           },
         );
         parentSpan.end();
@@ -1585,7 +1585,7 @@ describe("propagateAttributes", () => {
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.source`
         ],
-      ).toBe("baggage");
+      ).toBe('"baggage"');
     });
 
     it("should not set baggage when asBaggage=false (default)", async () => {
@@ -2244,18 +2244,18 @@ describe("propagateAttributes", () => {
       const context = ROOT_CONTEXT.setValue(
         LangfuseOtelContextKeys["metadata"],
         {
-          key1: "value1",
-          key2: "value2",
+          key1: '"value1"',
+          key2: '"value2"',
         },
       );
       const attributes = getPropagatedAttributesFromContext(context);
 
       expect(
         attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
       expect(
         attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key2`],
-      ).toBe("value2");
+      ).toBe('"value2"');
     });
 
     it("should read prompt from context", () => {
@@ -2345,5 +2345,137 @@ describe("propagateAttributes", () => {
 
       expect(Object.keys(attributes)).toHaveLength(0);
     });
+  });
+});
+
+describe("skill availability", () => {
+  let testEnv: TestEnvironment;
+  const configuredSkills = [{ name: "configured", version: 1 }];
+  const skillsKey = LangfuseOtelSpanAttributes.OBSERVATION_SKILLS_AVAILABLE;
+
+  beforeEach(async () => {
+    testEnv = await setupTestEnvironment({
+      spanProcessorConfig: { skills: { available: configuredSkills } },
+    });
+  });
+
+  afterEach(async () => {
+    await teardownTestEnvironment(testEnv);
+  });
+
+  it("attaches configured skills only in enabled scopes and restores nested opt-outs", async () => {
+    startObservation("default").end();
+    await propagateAttributes({ attachSkills: true }, async () => {
+      await Promise.resolve();
+      startObservation("enabled").end();
+      propagateAttributes({ attachSkills: false }, () => {
+        startObservation("disabled").end();
+      });
+      startObservation("restored").end();
+    });
+    startObservation("outside").end();
+
+    await waitForSpanExport(testEnv.mockExporter, 5);
+    for (const name of ["enabled", "restored"]) {
+      expect(
+        testEnv.mockExporter.getSpanByName(name)?.attributes[skillsKey],
+      ).toBe(JSON.stringify(configuredSkills));
+    }
+    for (const name of ["default", "disabled", "outside"]) {
+      expect(
+        testEnv.mockExporter.getSpanByName(name)?.attributes[skillsKey],
+      ).toBeUndefined();
+    }
+  });
+
+  it.each([
+    { skillsAvailable: [] },
+    { skillsAvailable: [{ name: "explicit", version: 2 }] },
+  ])(
+    "lets an explicit list override configured and inherited skills: $skillsAvailable",
+    async ({ skillsAvailable }) => {
+      propagateAttributes(
+        {
+          attachSkills: true,
+          skillsAvailable: configuredSkills,
+        },
+        () => {
+          propagateAttributes({ skillsAvailable }, () => {
+            startObservation("explicit").end();
+          });
+          startObservation("outer").end();
+        },
+      );
+
+      await waitForSpanExport(testEnv.mockExporter, 2);
+      expect(
+        testEnv.mockExporter.getSpanByName("explicit")?.attributes[skillsKey],
+      ).toBe(JSON.stringify(skillsAvailable));
+      expect(
+        testEnv.mockExporter.getSpanByName("outer")?.attributes[skillsKey],
+      ).toBe(JSON.stringify(configuredSkills));
+    },
+  );
+
+  it("propagates explicit skills without opt-in and preserves additional fields", async () => {
+    const skillsAvailable = [
+      { name: "support", version: 2, extra: "preserved" },
+    ];
+    const tracer = otelTrace.getTracer("langfuse-sdk");
+    tracer.startActiveSpan("parent", (span) => {
+      propagateAttributes({ skillsAvailable }, () => {
+        startObservation("child").end();
+      });
+      span.end();
+    });
+
+    await waitForSpanExport(testEnv.mockExporter, 2);
+    for (const name of ["parent", "child"]) {
+      expect(
+        testEnv.mockExporter.getSpanByName(name)?.attributes[skillsKey],
+      ).toBe(JSON.stringify(skillsAvailable));
+    }
+  });
+
+  it("preserves skills already set on a span over propagated skills", async () => {
+    const explicitSkills = [{ name: "span", version: 3 }];
+    propagateAttributes(
+      { skillsAvailable: configuredSkills, attachSkills: true },
+      () => {
+        otelTrace
+          .getTracer("langfuse-sdk")
+          .startSpan("explicit", {
+            attributes: { [skillsKey]: JSON.stringify(explicitSkills) },
+          })
+          .end();
+      },
+    );
+
+    await waitForSpanExport(testEnv.mockExporter, 1);
+    expect(
+      testEnv.mockExporter.getSpanByName("explicit")?.attributes[skillsKey],
+    ).toBe(JSON.stringify(explicitSkills));
+  });
+
+  it("keeps both skill options out of baggage", () => {
+    propagateAttributes(
+      {
+        userId: "user",
+        skillsAvailable: configuredSkills,
+        attachSkills: true,
+        asBaggage: true,
+      },
+      () => {
+        expect(
+          propagation.getBaggage(otelContext.active())?.getAllEntries(),
+        ).toEqual([["langfuse_user_id", { value: "user" }]]);
+        expect(
+          getPropagatedAttributesFromContext(otelContext.active()),
+        ).toEqual({
+          [LangfuseOtelSpanAttributes.TRACE_USER_ID]: "user",
+          [skillsKey]: JSON.stringify(configuredSkills),
+        });
+      },
+    );
   });
 });
