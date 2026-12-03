@@ -5,13 +5,14 @@
 import * as LangfuseAPI from "../../../index.js";
 
 export interface CreateTextPromptRequest {
+  /** The full prompt name, including any folder path, with at most 255 characters. */
   name: string;
   prompt: string;
   config?: unknown;
   type?: LangfuseAPI.CreateTextPromptType;
-  /** List of deployment labels of this prompt version. */
+  /** List of deployment labels of this prompt version. At most 4000 labels, counting the "latest" label Langfuse adds. */
   labels?: string[];
-  /** List of tags to apply to all versions of this prompt. */
+  /** List of tags to apply to all versions of this prompt. At most 200 tags. */
   tags?: string[];
   /** Commit message for this prompt version. */
   commitMessage?: string;
