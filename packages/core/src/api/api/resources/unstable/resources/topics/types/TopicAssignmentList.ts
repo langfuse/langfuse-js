@@ -5,6 +5,7 @@
 import * as LangfuseAPI from "../../../../../index.js";
 
 export interface TopicAssignmentList {
+  /** Window the query read. */
   window: LangfuseAPI.unstable.TopicWindow;
   data: LangfuseAPI.unstable.TopicAssignment[];
   meta: LangfuseAPI.unstable.TopicResultListMeta;

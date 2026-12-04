@@ -12,10 +12,14 @@ export interface Topic {
   name: string;
   description: string;
   facet: LangfuseAPI.unstable.TopicFacetRef;
-  /** The rule whose live map has the topic. Null when the project has no rule. */
-  ruleId?: string;
-  /** The map that produced this topic version. */
+  /** Prefixed id of the map (`live_<id>` or `snapshot_<id>`). */
   mapId: string;
-  /** Traces in the window whose current result for the facet is this topic. */
+  /** Kind of the map (`live` or `snapshot`). */
+  mapKind: LangfuseAPI.unstable.TopicMapKind;
+  /** Name of the map. */
+  mapName: string;
+  /** Id of the serving clustering run that contains this topic. */
+  clusteringRunId: string;
+  /** Traces in the window whose current result for this map and facet is this topic. */
   traceCount: number;
 }

@@ -58,6 +58,7 @@ const PLACEHOLDER_METHODS = [
   "scim.getSchemas()",
   "scim.getUser(userId)",
   "scim.deleteUser(userId)",
+  "scim.deleteGroup(groupId)",
   "scoreConfigs.getById(configId)",
   "scores.delete(scoreId)",
   "skills.deleteVersion(skillName, skillVersion)",
@@ -67,8 +68,8 @@ const PLACEHOLDER_METHODS = [
   "unstable.dashboards.get(dashboardId)",
   "unstable.dashboards.delete(dashboardId)",
   "unstable.dashboards.deletePlacement(dashboardId, placementId)",
+  "unstable.topics.getMap(mapId)",
   "unstable.topics.getFacet(facetId)",
-  "unstable.topics.getRule(ruleId)",
 ];
 
 function runScript(...args: string[]): string {
