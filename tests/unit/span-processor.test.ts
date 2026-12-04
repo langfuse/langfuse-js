@@ -407,3 +407,55 @@ describe("propagation: internal app-root baggage", () => {
     }
   });
 });
+
+describe("LangfuseSpanProcessor flush settings from the environment", () => {
+  afterEach(() => {
+    delete process.env.LANGFUSE_FLUSH_AT;
+    delete process.env.LANGFUSE_FLUSH_INTERVAL;
+  });
+
+  it.each(["abc", "-5", "0"])(
+    "still exports spans when LANGFUSE_FLUSH_AT is %s",
+    async (value) => {
+      process.env.LANGFUSE_FLUSH_AT = value;
+      const exportSpy = vi.fn<SpanExporter["export"]>((_spans, callback) =>
+        callback({ code: ExportResultCode.SUCCESS }),
+      );
+      const processor = new LangfuseSpanProcessor({
+        exporter: { export: exportSpy, shutdown: async () => undefined },
+      });
+      const span = createTestSpan({
+        traceId: TRACE_ID,
+        instrumentationScopeName: LANGFUSE_TRACER_NAME,
+      });
+
+      processor.onStart(span, ROOT_CONTEXT);
+      processor.onEnd(span);
+      await processor.forceFlush();
+
+      expect(exportSpy).toHaveBeenCalledOnce();
+      await processor.shutdown();
+    },
+  );
+
+  it("keeps a valid LANGFUSE_FLUSH_AT", async () => {
+    process.env.LANGFUSE_FLUSH_AT = "2";
+    const exportSpy = vi.fn<SpanExporter["export"]>((_spans, callback) =>
+      callback({ code: ExportResultCode.SUCCESS }),
+    );
+    const processor = new LangfuseSpanProcessor({
+      exporter: { export: exportSpy, shutdown: async () => undefined },
+    });
+    for (let i = 0; i < 2; i++) {
+      const span = createTestSpan({
+        traceId: TRACE_ID,
+        instrumentationScopeName: LANGFUSE_TRACER_NAME,
+      });
+      processor.onStart(span, ROOT_CONTEXT);
+      processor.onEnd(span);
+    }
+    await vi.waitFor(() => expect(exportSpy).toHaveBeenCalledOnce());
+    expect(exportSpy.mock.calls[0][0]).toHaveLength(2);
+    await processor.shutdown();
+  });
+});
