@@ -960,7 +960,7 @@ export class Scim {
     userId: string,
     request: LangfuseAPI.ReplaceUserRequest,
     requestOptions?: Scim.RequestOptions,
-  ): core.HttpResponsePromise<LangfuseAPI.ScimUserSummary> {
+  ): core.HttpResponsePromise<LangfuseAPI.ScimUser> {
     return core.HttpResponsePromise.fromPromise(
       this.__replaceUser(userId, request, requestOptions),
     );
@@ -970,7 +970,7 @@ export class Scim {
     userId: string,
     request: LangfuseAPI.ReplaceUserRequest,
     requestOptions?: Scim.RequestOptions,
-  ): Promise<core.WithRawResponse<LangfuseAPI.ScimUserSummary>> {
+  ): Promise<core.WithRawResponse<LangfuseAPI.ScimUser>> {
     let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
       this._options?.headers,
       mergeOnlyDefinedHeaders({
@@ -1007,7 +1007,7 @@ export class Scim {
     });
     if (_response.ok) {
       return {
-        data: _response.body as LangfuseAPI.ScimUserSummary,
+        data: _response.body as LangfuseAPI.ScimUser,
         rawResponse: _response.rawResponse,
       };
     }
@@ -1068,7 +1068,7 @@ export class Scim {
   }
 
   /**
-   * Update a user's organization membership with a SCIM PatchOp (requires organization-scoped API key). Only `replace` operations whose value sets `active` are supported: `active: true` adds the user to the organization with the `NONE` role if they are not a member yet, `active: false` removes them.
+   * Update a user's organization membership with a SCIM PatchOp (requires organization-scoped API key). Acts on `active` and `roles` in `add` or `replace` operations, set with a `path` or a pathless object value; other attributes and `remove` operations are ignored. `active: true` adds the user to the organization with the `NONE` role if they are not a member yet, `roles` sets the organization role, and `active: false` removes the user and returns 204 No Content.
    *
    * @param {string} userId
    * @param {LangfuseAPI.ScimPatchRequest} request
