@@ -7,11 +7,13 @@ export type EvaluationRuleStringFilterOperator =
   | "contains"
   | "does not contain"
   | "starts with"
-  | "ends with";
+  | "ends with"
+  | "is not empty";
 export const EvaluationRuleStringFilterOperator = {
   Equals: "=",
   Contains: "contains",
   DoesNotContain: "does not contain",
   StartsWith: "starts with",
   EndsWith: "ends with",
+  IsNotEmpty: "is not empty",
 } as const;
