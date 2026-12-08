@@ -5,7 +5,7 @@
 import * as LangfuseAPI from "../../../index.js";
 
 /**
- * One filter condition used to decide whether a live-ingested observation should be evaluated.
+ * One filter condition used to decide whether a live-ingested observation or trace should be evaluated.
  *
  * All filters must be satisfied for the rule to run. Experiment scope is expressed with filters rather than a separate target field:
  * - `isExperimentItemRootSpan = true` limits execution to experiment item roots.
@@ -14,7 +14,7 @@ import * as LangfuseAPI from "../../../index.js";
  * Pick the filter `type` first, as it determines the required fields and value shape. Use `key` only for object filters such as `metadata`.
  *
  * Operator quick reference by filter `type`:
- * - `string`: `"="`, `contains`, `does not contain`, `starts with`, `ends with`
+ * - `string`: `"="`, `contains`, `does not contain`, `starts with`, `ends with`, `is not empty`
  * - `number`: `"="`, `">"`, `"<"`, `">="`, `"<="`
  * - `datetime`: `"="`, `">"`, `"<"`, `">="`, `"<="`
  * - `stringOptions`: `any of`, `none of`
@@ -29,6 +29,10 @@ import * as LangfuseAPI from "../../../index.js";
  * - `environment`: `stringOptions`
  * - `level`: `stringOptions`, values `DEBUG`, `DEFAULT`, `WARNING`, `ERROR`
  * - `version`: `string`
+ * - `release`: `string`
+ * - `statusMessage`: `string`
+ * - `providedModelName`: `string`
+ * - `promptName`: `string`
  * - `traceName`: `stringOptions`
  * - `userId`: `string`
  * - `sessionId`: `string`
@@ -41,6 +45,15 @@ import * as LangfuseAPI from "../../../index.js";
  * - `calledToolNames`: `arrayOptions`
  * - `toolCalls`: `number`, the number of tool calls on the observation
  * - `datasetId`: `stringOptions`. Use dataset `id` values from `GET /api/public/v2/datasets`, not dataset names.
+ *
+ * Trace rules (`target=trace`) evaluate a whole trace when one of its observations satisfies every filter. They accept `traceName`, `userId`, `sessionId`, `tags`, `metadata`, `name`, `type`, `environment`, `version`, `release`, `level`, `statusMessage`, `providedModelName`, `promptName`, and `isRootObservation`, with these operators:
+ * - `string`: `"="`, `contains`, `starts with`, `ends with`, `is not empty`
+ * - `stringOptions`: `any of`
+ * - `arrayOptions`: `any of`, `all of`
+ * - `stringObject`: `"="`, `contains`, `starts with`, `ends with`, `is set`
+ * - `boolean`: `"="`
+ *
+ * Trace rules reject any other column, such as `parentObservationId`, `calledToolNames`, or `toolCalls`, and the negated operators `does not contain`, `none of`, `is not set`, and `"<>"`, with `400`.
  *
  * @example
  *     {
