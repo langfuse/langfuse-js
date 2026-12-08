@@ -5,7 +5,7 @@
 import * as LangfuseAPI from "../../../index.js";
 
 /**
- * Connects one prompt variable to data from an observation or experiment.
+ * Connects one prompt variable to data from an observation or trace.
  *
  * Manual mappings are used for `llm_as_judge` evaluators. `code` evaluators use a fixed runtime mapping managed by Langfuse.
  *
@@ -38,6 +38,13 @@ import * as LangfuseAPI from "../../../index.js";
  *         variable: "expected_output",
  *         source: LangfuseAPI.PromptVariableMappingSource.ExpectedOutput
  *     }
+ *
+ * @example
+ *     {
+ *         variable: "conversation",
+ *         source: LangfuseAPI.PromptVariableMappingSource.Threads,
+ *         jsonPath: "$[0].messages"
+ *     }
  */
 export interface PromptVariableMappingInput {
   /**
@@ -49,7 +56,7 @@ export interface PromptVariableMappingInput {
   /**
    * Source field that should populate the prompt variable.
    *
-   * Available sources are `input`, `output`, `metadata`, `tool_calls`, `expected_output`, and `experiment_item_metadata`.
+   * Available sources are `input`, `output`, `metadata`, `tool_calls`, `expected_output`, and `experiment_item_metadata` for observation rules, and `threads` for trace rules.
    */
   source: LangfuseAPI.PromptVariableMappingSource;
   /**
@@ -58,7 +65,8 @@ export interface PromptVariableMappingInput {
    * Requirements:
    * - Must start with `$`
    * - Must be a syntactically valid JSONPath expression
-   * - Most useful with `source=metadata`
+   * - Must not use negative indices such as `$[-1]`; use a slice such as `$[-1:]`
+   * - Most useful with `source=metadata` or `source=threads`
    */
   jsonPath?: string;
 }
