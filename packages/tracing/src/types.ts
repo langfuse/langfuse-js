@@ -1,5 +1,7 @@
 import { OpenAiUsage } from "@langfuse/core";
 
+export type { SkillReference } from "@langfuse/core";
+
 /**
  * Types of observations that can be created in Langfuse.
  *
@@ -33,6 +35,7 @@ export type LangfuseObservationType =
  * @public
  */
 export type ObservationLevel = "DEBUG" | "DEFAULT" | "WARNING" | "ERROR";
+
 /**
  * Attributes for Langfuse span observations.
  *

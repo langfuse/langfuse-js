@@ -70,6 +70,7 @@ export function createObservationAttributes(
  */
 const RESERVED_OBSERVATION_ATTRIBUTE_KEYS: readonly string[] = [
   LangfuseOtelSpanAttributes.OBSERVATION_TYPE,
+  LangfuseOtelSpanAttributes.OBSERVATION_SKILLS_AVAILABLE,
   LangfuseOtelSpanAttributes.OBSERVATION_LEVEL,
   LangfuseOtelSpanAttributes.OBSERVATION_STATUS_MESSAGE,
   LangfuseOtelSpanAttributes.VERSION,

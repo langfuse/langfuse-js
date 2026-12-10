@@ -39,9 +39,12 @@ const PLACEHOLDER_METHODS = [
   "evaluators.delete(evaluatorId)",
   "health.health()",
   "llmConnections.delete(id)",
+  "llmConnections.deleteOrganization(id)",
   "media.get(mediaId)",
   "models.get(id)",
   "models.delete(id)",
+  "organizationModels.get(id)",
+  "organizationModels.delete(id)",
   "organizations.getOrganizationMemberships()",
   "organizations.getProjectMemberships(projectId)",
   "organizations.getOrganizationProjects()",
@@ -55,6 +58,7 @@ const PLACEHOLDER_METHODS = [
   "scim.getSchemas()",
   "scim.getUser(userId)",
   "scim.deleteUser(userId)",
+  "scim.deleteGroup(groupId)",
   "scoreConfigs.getById(configId)",
   "scores.delete(scoreId)",
   "skills.deleteVersion(skillName, skillVersion)",
@@ -64,6 +68,8 @@ const PLACEHOLDER_METHODS = [
   "unstable.dashboards.get(dashboardId)",
   "unstable.dashboards.delete(dashboardId)",
   "unstable.dashboards.deletePlacement(dashboardId, placementId)",
+  "unstable.topics.getMap(mapId)",
+  "unstable.topics.getFacet(facetId)",
 ];
 
 function runScript(...args: string[]): string {
