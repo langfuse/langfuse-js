@@ -203,7 +203,181 @@ export class Prompts {
   }
 
   /**
+   * Get a list of prompts with their latest version, production version and shared tags.
+   *
+   * @param {LangfuseAPI.ListPromptsMetaV3Request} request
+   * @param {Prompts.RequestOptions} requestOptions - Request-specific configuration.
+   *
+   * @throws {@link LangfuseAPI.Error}
+   * @throws {@link LangfuseAPI.UnauthorizedError}
+   * @throws {@link LangfuseAPI.AccessDeniedError}
+   * @throws {@link LangfuseAPI.MethodNotAllowedError}
+   * @throws {@link LangfuseAPI.NotFoundError}
+   *
+   * @example
+   *     await client.prompts.listV3()
+   */
+  public listV3(
+    request: LangfuseAPI.ListPromptsMetaV3Request = {},
+    requestOptions?: Prompts.RequestOptions,
+  ): core.HttpResponsePromise<LangfuseAPI.PromptMetaListV3Response> {
+    return core.HttpResponsePromise.fromPromise(
+      this.__listV3(request, requestOptions),
+    );
+  }
+
+  private async __listV3(
+    request: LangfuseAPI.ListPromptsMetaV3Request = {},
+    requestOptions?: Prompts.RequestOptions,
+  ): Promise<core.WithRawResponse<LangfuseAPI.PromptMetaListV3Response>> {
+    const {
+      name,
+      label,
+      tag,
+      version,
+      cursor,
+      limit,
+      fromUpdatedAt,
+      toUpdatedAt,
+      filter,
+    } = request;
+    const _queryParams: Record<
+      string,
+      string | string[] | object | object[] | null
+    > = {};
+    if (name != null) {
+      _queryParams["name"] = name;
+    }
+
+    if (label != null) {
+      _queryParams["label"] = label;
+    }
+
+    if (tag != null) {
+      _queryParams["tag"] = tag;
+    }
+
+    if (version != null) {
+      _queryParams["version"] = version.toString();
+    }
+
+    if (cursor != null) {
+      _queryParams["cursor"] = cursor;
+    }
+
+    if (limit != null) {
+      _queryParams["limit"] = limit.toString();
+    }
+
+    if (fromUpdatedAt != null) {
+      _queryParams["fromUpdatedAt"] = fromUpdatedAt;
+    }
+
+    if (toUpdatedAt != null) {
+      _queryParams["toUpdatedAt"] = toUpdatedAt;
+    }
+
+    if (filter != null) {
+      _queryParams["filter"] = filter;
+    }
+
+    let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
+      this._options?.headers,
+      mergeOnlyDefinedHeaders({
+        Authorization: await this._getAuthorizationHeader(),
+        "X-Langfuse-Sdk-Name":
+          requestOptions?.xLangfuseSdkName ?? this._options?.xLangfuseSdkName,
+        "X-Langfuse-Sdk-Version":
+          requestOptions?.xLangfuseSdkVersion ??
+          this._options?.xLangfuseSdkVersion,
+        "X-Langfuse-Public-Key":
+          requestOptions?.xLangfusePublicKey ??
+          this._options?.xLangfusePublicKey,
+      }),
+      requestOptions?.headers,
+    );
+    const _response = await core.fetcher({
+      url: core.url.join(
+        (await core.Supplier.get(this._options.baseUrl)) ??
+          (await core.Supplier.get(this._options.environment)),
+        "/api/public/v3/prompts",
+      ),
+      method: "GET",
+      headers: _headers,
+      queryParameters: { ..._queryParams, ...requestOptions?.queryParams },
+      timeoutMs:
+        requestOptions?.timeoutInSeconds != null
+          ? requestOptions.timeoutInSeconds * 1000
+          : 60000,
+      maxRetries: requestOptions?.maxRetries,
+      abortSignal: requestOptions?.abortSignal,
+    });
+    if (_response.ok) {
+      return {
+        data: _response.body as LangfuseAPI.PromptMetaListV3Response,
+        rawResponse: _response.rawResponse,
+      };
+    }
+
+    if (_response.error.reason === "status-code") {
+      switch (_response.error.statusCode) {
+        case 400:
+          throw new LangfuseAPI.Error(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        case 401:
+          throw new LangfuseAPI.UnauthorizedError(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        case 403:
+          throw new LangfuseAPI.AccessDeniedError(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        case 405:
+          throw new LangfuseAPI.MethodNotAllowedError(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        case 404:
+          throw new LangfuseAPI.NotFoundError(
+            _response.error.body as unknown,
+            _response.rawResponse,
+          );
+        default:
+          throw new errors.LangfuseAPIError({
+            statusCode: _response.error.statusCode,
+            body: _response.error.body,
+            rawResponse: _response.rawResponse,
+          });
+      }
+    }
+
+    switch (_response.error.reason) {
+      case "non-json":
+        throw new errors.LangfuseAPIError({
+          statusCode: _response.error.statusCode,
+          body: _response.error.rawBody,
+          rawResponse: _response.rawResponse,
+        });
+      case "timeout":
+        throw new errors.LangfuseAPITimeoutError(
+          "Timeout exceeded when calling GET /api/public/v3/prompts.",
+        );
+      case "unknown":
+        throw new errors.LangfuseAPIError({
+          message: _response.error.errorMessage,
+          rawResponse: _response.rawResponse,
+        });
+    }
+  }
+
+  /**
    * Get a list of prompt names with versions and labels
+   *
+   * @deprecated This endpoint will be removed in the next major Langfuse version. Use `GET /api/public/v3/prompts` instead.
    *
    * @param {LangfuseAPI.ListPromptsMetaRequest} request
    * @param {Prompts.RequestOptions} requestOptions - Request-specific configuration.

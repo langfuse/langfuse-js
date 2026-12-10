@@ -66,7 +66,7 @@ export class Metrics {
    * Together with OpenTelemetry ingestion and Observations API v2, this is the only real-time read path. Other public API endpoints can delay data by about 10 minutes.
    *
    * ## V2 Differences
-   * - Supports `observations`, `scores-numeric`, `scores-boolean`, and `scores-categorical` views only (traces view not supported)
+   * - Supports `observations`, `scores-numeric`, `scores-boolean`, `scores-categorical`, and `billable-units` views only (traces view not supported)
    * - Direct access to tags and release fields on observations
    * - Semantic-root filtering and grouping through the v2-only `isRootObservation` dimension
    * - Backwards-compatible: traceName, traceRelease, traceVersion dimensions are still available on observations view
@@ -132,6 +132,12 @@ export class Metrics {
    * - `observationPromptName` - Prompt name of the associated observation
    * - `observationPromptVersion` - Prompt version of the associated observation
    *
+   * **Trace dimensions** (`traceName`, `tags`, `userId`, `traceRelease`, `traceVersion`) describe the score's whole trace, across all of its observations in the query time range:
+   * - `tags` is the union of the tags on every observation of the trace. `traceName`, `userId`, `traceRelease` and `traceVersion` take the most recent non-empty value.
+   * - A `tags` filter matches if any observation of the trace carries the tag; `none of` matches only when no observation does.
+   * - Filters on the other trace dimensions compare the trace-level value; `is null` matches when no observation has a value.
+   * - Filters and groupings read the same trace-level values, so they agree within one query.
+   *
    * **Measures:**
    * - `count` - Total number of scores
    * - `value` - Score value (for aggregations)
@@ -151,6 +157,22 @@ export class Metrics {
    *
    * **Measures:**
    * - `count` - Total number of scores
+   *
+   * ### billable-units
+   * Query billable units (traces, observations, scores and topic facet summaries) from the billing ledger.
+   * Units are counted by ingestion time (`ingested_at`), and deleting data or data retention does not lower them.
+   * Each unit counts once per time bucket it appears in, so long-running traces that receive data in several buckets count in each.
+   * Invoices instead count a unit once unless it was already ingested in the previous 24 hours, so totals can differ slightly from invoiced usage.
+   * The ledger is not backfilled: there is no usage before it started recording.
+   *
+   * **Dimensions:**
+   * - `unitType` - Kind of unit: `trace`, `observation`, `score` or `topic_facet_summary`
+   * - `environment` - Environment the unit was ingested into
+   *
+   * **Measures:**
+   * - `count` - Distinct billable units. `count` and `uniq` aggregations return the same value.
+   *
+   * Filters are limited to `unitType`, `environment` and `ingested_at`.
    *
    * ## High Cardinality Dimensions
    * The following dimensions cannot be used as grouping dimensions in v2 metrics API as they can cause performance issues.
