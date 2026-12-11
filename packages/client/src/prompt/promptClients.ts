@@ -16,6 +16,41 @@ mustache.escape = function (text) {
   return text;
 };
 
+// Avoid crossing an earlier unclosed `{{` so a literal `{{` does not swallow
+// a subsequent `{{var}}`, while still keeping triple-brace `{{{var}}}` intact.
+const PLACEHOLDER_VARIABLE_REGEX = /\{\{((?:(?!\{\{)[\s\S])*?)\}\}/g;
+
+// Preserve Mustache control/special tags (`#`, `/`, `^`, `!`, `>`, `=`, `&`, `{`)
+// even if a caller passes a variable key starting with one of those sigils.
+const MUSTACHE_CONTROL_TAG_PREFIX = /^[#/^!>=&{]/;
+
+/**
+ * Substitutes only known prompt variables in placeholder message text, leaving
+ * unknown `{{...}}` tags and malformed or control Mustache syntax verbatim.
+ */
+function substituteKnownVariables(
+  text: string,
+  variables?: Record<string, string>,
+): string {
+  if (!variables) {
+    return text;
+  }
+
+  return text.replace(PLACEHOLDER_VARIABLE_REGEX, (match, rawName: string) => {
+    const name = rawName.trim();
+    if (
+      !name ||
+      MUSTACHE_CONTROL_TAG_PREFIX.test(name) ||
+      !Object.prototype.hasOwnProperty.call(variables, name)
+    ) {
+      return match;
+    }
+
+    const value: unknown = variables[name];
+    return value === null || value === undefined ? "" : String(value);
+  });
+}
+
 /**
  * Base class for all prompt clients.
  *
@@ -307,11 +342,13 @@ export class ChatPromptClient extends BasePromptClient {
   /**
    * Compiles the chat prompt by replacing placeholders and variables.
    *
-   * First resolves placeholders with provided values, then applies variable substitution
-   * to message content using Mustache templating. Unresolved placeholders remain
-   * as placeholder objects in the output.
+   * Resolves placeholders with provided values, substituting only known prompt
+   * variables inside placeholder message content so arbitrary `{{...}}` text in
+   * runtime history is preserved verbatim. Prompt messages themselves are
+   * rendered with Mustache templating. Unresolved placeholders remain as
+   * placeholder objects in the output.
    *
-   * @param variables - Key-value pairs for Mustache variable substitution in message content
+   * @param variables - Key-value pairs for variable substitution in message content
    * @param placeholders - Key-value pairs where keys are placeholder names and values are ChatMessage arrays
    * @returns Array of ChatMessage objects and unresolved placeholder objects
    *
@@ -328,9 +365,9 @@ export class ChatPromptClient extends BasePromptClient {
     variables?: Record<string, string>,
     placeholders?: Record<string, any>,
   ): (ChatMessageOrPlaceholder | any)[] {
-    const messagesWithPlaceholdersReplaced: (ChatMessageOrPlaceholder | any)[] =
-      [];
+    const compiledMessages: (ChatMessageOrPlaceholder | any)[] = [];
     const placeholderValues = placeholders ?? {};
+    const variableValues = variables ?? {};
 
     for (const item of this.prompt) {
       if ("type" in item && item.type === ChatMessageType.Placeholder) {
@@ -340,25 +377,33 @@ export class ChatPromptClient extends BasePromptClient {
           placeholderValue.length > 0 &&
           placeholderValue.every(
             (msg) =>
-              typeof msg === "object" && "role" in msg && "content" in msg,
+              typeof msg === "object" &&
+              msg !== null &&
+              "role" in msg &&
+              "content" in msg,
           )
         ) {
-          messagesWithPlaceholdersReplaced.push(
-            ...(placeholderValue as ChatMessage[]),
-          );
+          for (const msg of placeholderValue as ChatMessage[]) {
+            compiledMessages.push(
+              typeof msg.content === "string"
+                ? {
+                    ...msg,
+                    content: substituteKnownVariables(msg.content, variables),
+                  }
+                : msg,
+            );
+          }
         } else if (
           Array.isArray(placeholderValue) &&
           placeholderValue.length === 0
         ) {
           // Empty array provided - skip placeholder (don't include it)
         } else if (placeholderValue !== undefined) {
-          // Non-standard placeholder value format, just stringfiy
-          messagesWithPlaceholdersReplaced.push(
-            JSON.stringify(placeholderValue),
-          );
+          // Non-standard placeholder value format, just stringify
+          compiledMessages.push(JSON.stringify(placeholderValue));
         } else {
           // Keep unresolved placeholder in the output
-          messagesWithPlaceholdersReplaced.push(
+          compiledMessages.push(
             item as { type: ChatMessageType.Placeholder } & typeof item,
           );
         }
@@ -367,30 +412,17 @@ export class ChatPromptClient extends BasePromptClient {
         "content" in item &&
         item.type === ChatMessageType.ChatMessage
       ) {
-        messagesWithPlaceholdersReplaced.push({
+        compiledMessages.push({
           role: item.role,
-          content: item.content,
+          content:
+            typeof item.content === "string"
+              ? mustache.render(item.content, variableValues)
+              : item.content,
         });
       }
     }
 
-    return messagesWithPlaceholdersReplaced.map((item) => {
-      if (
-        typeof item === "object" &&
-        item !== null &&
-        "role" in item &&
-        "content" in item &&
-        typeof item.content === "string"
-      ) {
-        return {
-          ...item,
-          content: mustache.render(item.content, variables ?? {}),
-        };
-      } else {
-        // Return placeholder or stringified value as-is
-        return item;
-      }
-    });
+    return compiledMessages;
   }
 
   /**
