@@ -15,6 +15,6 @@ export interface UpdateDecisionModelEvaluatorRequest {
   questions: LangfuseAPI.DecisionModelQuestion[];
   /** Decision-model connection and model. Required. */
   modelConfig: LangfuseAPI.EvaluatorModelConfig;
-  /** Complete replacement mapping from observation data to state keys. */
+  /** Complete replacement mapping from observation or trace data to state keys. */
   variableMapping: LangfuseAPI.PromptVariableMappingInput[];
 }

@@ -21,4 +21,6 @@ export interface ApiKeyResponse {
    * @deprecated Use name instead.
    */
   note?: string;
+  /** Permission set assigned to the API key. LEGACY_PROJECT_API_KEY if no role was requested. */
+  role?: string;
 }

@@ -21,4 +21,6 @@ export interface ApiKeySummary {
   note?: string;
   publicKey: string;
   displaySecretKey: string;
+  /** Permission set assigned to the API key, such as APPLICATION or LEGACY_PROJECT_API_KEY. Null if the key does not have exactly one permission set. */
+  role?: string | null;
 }
