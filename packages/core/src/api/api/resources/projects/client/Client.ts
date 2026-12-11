@@ -701,6 +701,7 @@ export class Projects {
    *         name: undefined,
    *         note: undefined,
    *         expiresAt: undefined,
+   *         role: undefined,
    *         publicKey: undefined,
    *         secretKey: undefined
    *     })

@@ -7,11 +7,13 @@ import * as LangfuseAPI from "../../../index.js";
 export interface CreateEvaluationRuleRequest {
   /** Human-readable rule name. Names are not identifiers and do not need to be unique. */
   name: string;
+  /** What the rule evaluates. Omit this field to use the default of `observation`. `null` is not accepted. Cannot be changed after creation. */
+  target?: LangfuseAPI.EvaluationRuleTarget;
   /** Whether live execution should start immediately. Enabled rules require at least one evaluator assignment. */
   enabled: boolean;
-  /** Fraction of matching observations to evaluate. Omit this field to use the default of `1`, which evaluates every match. `null` is not accepted. */
+  /** Fraction of matching observations, or traces for trace rules, to evaluate. Omit this field to use the default of `1`, which evaluates every match. `null` is not accepted. */
   sampling?: number;
-  /** Conditions used to select observations. Defaults to an empty list, which matches every incoming observation. */
+  /** Conditions used to select observations, or traces for trace rules. Defaults to an empty list, which matches every incoming observation, or every trace for trace rules. */
   filter?: LangfuseAPI.EvaluationRuleFilter[];
   /** Evaluators to attach to this rule. Disabled rules may use an empty list as a draft. */
   evaluatorAssignments: LangfuseAPI.EvaluationRuleEvaluatorAssignmentInput[];

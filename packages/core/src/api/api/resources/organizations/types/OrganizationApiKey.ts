@@ -18,4 +18,6 @@ export interface OrganizationApiKey {
   note?: string;
   publicKey: string;
   displaySecretKey: string;
+  /** Permission set assigned to the API key, such as ADMIN or LEGACY_ORGANIZATION_API_KEY. Null if the key does not have exactly one permission set. */
+  role?: string | null;
 }

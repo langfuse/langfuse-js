@@ -8,6 +8,9 @@ export interface ScimUser {
   schemas: string[];
   id: string;
   userName: string;
+  displayName?: string;
+  /** Always true for a returned organization member, false only in the response to a request that deactivated the user */
+  active: boolean;
   name: LangfuseAPI.ScimName;
   emails: LangfuseAPI.ScimEmail[];
   meta: LangfuseAPI.UserMeta;
