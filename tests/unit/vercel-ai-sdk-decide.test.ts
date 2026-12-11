@@ -37,23 +37,37 @@ describe("vercel-ai-sdk experimental_decide telemetry", () => {
       providerOptions: {},
     };
     integration.experimental_onDecideStart(start);
-    integration.experimental_onDecideEnd({
-      ...start,
-      answers: { approved: { type: "boolean", probability: 0.97 } },
+    const modelStart = { ...start, operationId: "ai.decide.doDecide" as const };
+    integration.experimental_onDecisionModelCallStart(modelStart);
+    const result = {
+      answers: { approved: { type: "boolean" as const, probability: 0.97 } },
       usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
       warnings: [],
       rounding: undefined,
       providerMetadata: undefined,
       response: { modelId: "test-decider", timestamp: new Date(0), id: "r1" },
+    };
+    integration.experimental_onDecisionModelCallEnd({
+      ...modelStart,
+      ...result,
     });
+    integration.experimental_onDecideEnd({ ...start, ...result });
 
-    const [span] = exporter.getFinishedSpans();
-    expect(span?.name).toBe("decide test-decider");
-    expect(span?.attributes["gen_ai.operation.name"]).toBe("decide");
-    expect(
-      span?.attributes[
-        `${LangfuseOtelSpanAttributes.OBSERVATION_METADATA}.feature`
-      ],
-    ).toBe('"approvals"');
+    const spans = exporter.getFinishedSpans();
+    expect(spans).toHaveLength(2);
+    const [model, decision] = spans;
+    expect(model?.parentSpanContext?.spanId).toBe(
+      decision?.spanContext().spanId,
+    );
+    expect(model?.attributes["gen_ai.usage.input_tokens"]).toBe(1);
+    for (const span of spans) {
+      expect(span.name).toBe("decide test-decider");
+      expect(span.attributes["gen_ai.operation.name"]).toBe("decide");
+      expect(
+        span.attributes[
+          `${LangfuseOtelSpanAttributes.OBSERVATION_METADATA}.feature`
+        ],
+      ).toBe('"approvals"');
+    }
   });
 });

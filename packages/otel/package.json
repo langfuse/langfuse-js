@@ -1,6 +1,6 @@
 {
   "name": "@langfuse/otel",
-  "version": "6.0.1",
+  "version": "6.2.0",
   "author": "Langfuse",
   "license": "MIT",
   "repository": {
@@ -27,6 +27,16 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
+    },
+    "./node": {
+      "import": {
+        "types": "./dist/node.d.ts",
+        "default": "./dist/node.mjs"
+      },
+      "require": {
+        "types": "./dist/node.d.cts",
+        "default": "./dist/node.cjs"
+      }
     }
   },
   "scripts": {
@@ -46,8 +56,11 @@
   "peerDependencies": {
     "@opentelemetry/api": "^1.9.0",
     "@opentelemetry/core": "^2.0.1",
-    "@opentelemetry/exporter-trace-otlp-http": ">=0.202.0 <1.0.0",
-    "@opentelemetry/otlp-exporter-base": ">=0.202.0 <1.0.0",
+    "@opentelemetry/exporter-trace-otlp-http": ">=0.202.0 <0.300.0",
+    "@opentelemetry/otlp-exporter-base": ">=0.202.0 <0.300.0",
     "@opentelemetry/sdk-trace-base": "^2.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.1.0"
   }
 }

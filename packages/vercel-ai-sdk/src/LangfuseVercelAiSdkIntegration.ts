@@ -4,10 +4,6 @@ import type {
   EmbedStartEvent,
   EmbeddingModelCallEndEvent,
   EmbeddingModelCallStartEvent,
-  Experimental_DecideEndEvent,
-  Experimental_DecideStartEvent,
-  Experimental_DecisionModelCallEndEvent,
-  Experimental_DecisionModelCallStartEvent,
   GenerateObjectEndEvent,
   GenerateObjectStartEvent,
   GenerateObjectStepEndEvent,
@@ -17,7 +13,6 @@ import type {
   GenerateTextStartEvent,
   GenerateTextStepEndEvent,
   GenerateTextStepStartEvent,
-  InferTelemetryEvent,
   LanguageModelCallEndEvent,
   LanguageModelCallStartEvent,
   RerankEndEvent,
@@ -32,6 +27,14 @@ import type {
 
 import type { LangfuseVercelAiSdkIntegrationOptions } from "./types.js";
 import { createLangfuseObservationAttributes } from "./utils.js";
+
+// Resolve hooks against the consumer's AI SDK. Older v7 releases lack
+// decision events, and importing the delegate's types loads a second SDK.
+type DecisionEvent<Hook extends string> = Hook extends keyof Telemetry
+  ? NonNullable<Telemetry[Hook]> extends (event: infer Event) => unknown
+    ? Event
+    : never
+  : never;
 
 /**
  * Langfuse telemetry integration for Vercel AI SDK v7 (`ai@7`).
@@ -179,24 +182,26 @@ export class LangfuseVercelAiSdkIntegration implements Telemetry {
   }
 
   experimental_onDecideStart(
-    event: InferTelemetryEvent<Experimental_DecideStartEvent>,
+    event: DecisionEvent<"experimental_onDecideStart">,
   ): void {
     this.delegate.experimental_onDecideStart(event);
   }
 
   experimental_onDecisionModelCallStart(
-    event: Experimental_DecisionModelCallStartEvent,
+    event: DecisionEvent<"experimental_onDecisionModelCallStart">,
   ): void {
     this.delegate.experimental_onDecisionModelCallStart(event);
   }
 
   experimental_onDecisionModelCallEnd(
-    event: Experimental_DecisionModelCallEndEvent,
+    event: DecisionEvent<"experimental_onDecisionModelCallEnd">,
   ): void {
     this.delegate.experimental_onDecisionModelCallEnd(event);
   }
 
-  experimental_onDecideEnd(event: Experimental_DecideEndEvent): void {
+  experimental_onDecideEnd(
+    event: DecisionEvent<"experimental_onDecideEnd">,
+  ): void {
     this.delegate.experimental_onDecideEnd(event);
   }
 

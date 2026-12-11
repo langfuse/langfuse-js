@@ -20,6 +20,7 @@ import { Metrics } from "./api/resources/metrics/client/Client.js";
 import { Models } from "./api/resources/models/client/Client.js";
 import { Observations } from "./api/resources/observations/client/Client.js";
 import { Opentelemetry } from "./api/resources/opentelemetry/client/Client.js";
+import { OrganizationModels } from "./api/resources/organizationModels/client/Client.js";
 import { Organizations } from "./api/resources/organizations/client/Client.js";
 import { Projects } from "./api/resources/projects/client/Client.js";
 import { PromptVersion } from "./api/resources/promptVersion/client/Client.js";
@@ -27,6 +28,7 @@ import { Prompts } from "./api/resources/prompts/client/Client.js";
 import { Scim } from "./api/resources/scim/client/Client.js";
 import { ScoreConfigs } from "./api/resources/scoreConfigs/client/Client.js";
 import { Scores } from "./api/resources/scores/client/Client.js";
+import { Skills } from "./api/resources/skills/client/Client.js";
 import { Trace } from "./api/resources/trace/client/Client.js";
 import { Unstable } from "./api/resources/unstable/client/Client.js";
 
@@ -91,6 +93,7 @@ export class LangfuseAPIClient {
   protected _models: Models | undefined;
   protected _observations: Observations | undefined;
   protected _opentelemetry: Opentelemetry | undefined;
+  protected _organizationModels: OrganizationModels | undefined;
   protected _organizations: Organizations | undefined;
   protected _projects: Projects | undefined;
   protected _promptVersion: PromptVersion | undefined;
@@ -98,6 +101,7 @@ export class LangfuseAPIClient {
   protected _scim: Scim | undefined;
   protected _scoreConfigs: ScoreConfigs | undefined;
   protected _scores: Scores | undefined;
+  protected _skills: Skills | undefined;
   protected _trace: Trace | undefined;
   protected _unstable: Unstable | undefined;
 
@@ -181,6 +185,10 @@ export class LangfuseAPIClient {
     return (this._opentelemetry ??= new Opentelemetry(this._options));
   }
 
+  public get organizationModels(): OrganizationModels {
+    return (this._organizationModels ??= new OrganizationModels(this._options));
+  }
+
   public get organizations(): Organizations {
     return (this._organizations ??= new Organizations(this._options));
   }
@@ -207,6 +215,10 @@ export class LangfuseAPIClient {
 
   public get scores(): Scores {
     return (this._scores ??= new Scores(this._options));
+  }
+
+  public get skills(): Skills {
+    return (this._skills ??= new Skills(this._options));
   }
 
   public get trace(): Trace {

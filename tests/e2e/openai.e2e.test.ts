@@ -130,8 +130,9 @@ describe("OpenAI integration E2E tests", () => {
       messages: [
         { role: "system", content: "Who is the president of America ?" },
       ],
-      model: "gpt-3.5-turbo",
+      model: "gpt-4o-mini",
       stream: true,
+      stream_options: { include_usage: true },
       user: "langfuse-user@gmail.com",
       max_tokens: 300,
     });
@@ -161,7 +162,7 @@ describe("OpenAI integration E2E tests", () => {
       stream: "true",
     });
     expect(generation.usageDetails).toBeDefined();
-    expect(generation.model).toContain("gpt-3.5-turbo");
+    expect(generation.model).toContain("gpt-4o-mini");
     expect(generation.usageDetails).toMatchObject({
       input: expect.any(Number),
       output: expect.any(Number),
@@ -249,6 +250,7 @@ describe("OpenAI integration E2E tests", () => {
       prompt: "Say this is a test",
       model: "gpt-3.5-turbo-instruct",
       stream: true,
+      stream_options: { include_usage: true },
       user: "langfuse-user@gmail.com",
       temperature: 0,
       max_tokens: 300,
@@ -322,7 +324,7 @@ describe("OpenAI integration E2E tests", () => {
     });
 
     const res = await wrappedOpenAI.chat.completions.create({
-      model: "gpt-3.5-turbo",
+      model: "gpt-4o-mini",
       messages: [{ role: "user", content: "Explain how to assemble a PC" }],
       functions,
       function_call: functionCall,
@@ -352,7 +354,7 @@ describe("OpenAI integration E2E tests", () => {
       max_tokens: 300,
     });
     expect(generation.usageDetails).toBeDefined();
-    expect(generation.model).toContain("gpt-3.5-turbo");
+    expect(generation.model).toContain("gpt-4o-mini");
     expect(generation.usageDetails).toMatchObject({
       input: expect.any(Number),
       output: expect.any(Number),
@@ -384,7 +386,7 @@ describe("OpenAI integration E2E tests", () => {
     });
 
     const res = await wrappedOpenAI.chat.completions.create({
-      model: "gpt-3.5-turbo",
+      model: "gpt-4o-mini",
       messages: [
         { role: "user", content: "What's the weather like in Boston today?" },
       ],
@@ -435,7 +437,7 @@ describe("OpenAI integration E2E tests", () => {
       max_tokens: 300,
     });
     expect(generation.usageDetails).toBeDefined();
-    expect(generation.model).toContain("gpt-3.5-turbo");
+    expect(generation.model).toContain("gpt-4o-mini");
     expect(generation.usageDetails).toMatchObject({
       input: expect.any(Number),
       output: expect.any(Number),
@@ -487,7 +489,8 @@ describe("OpenAI integration E2E tests", () => {
 
     const stream = await wrappedOpenAI.chat.completions.create({
       stream: true,
-      model: "gpt-3.5-turbo",
+      stream_options: { include_usage: true },
+      model: "gpt-4o-mini",
       messages: [
         { role: "user", content: "What's the weather like in Boston today?" },
       ],
@@ -537,7 +540,7 @@ describe("OpenAI integration E2E tests", () => {
       max_tokens: 300,
     });
     expect(generation.usageDetails).toBeDefined();
-    expect(generation.model).toContain("gpt-3.5-turbo");
+    expect(generation.model).toContain("gpt-4o-mini");
     expect(generation.usageDetails).toMatchObject({
       input: expect.any(Number),
       output: expect.any(Number),
@@ -581,7 +584,7 @@ describe("OpenAI integration E2E tests", () => {
     });
 
     const res1 = await wrappedOpenAI.chat.completions.create({
-      model: "gpt-3.5-turbo",
+      model: "gpt-4o-mini",
       messages: [
         { role: "user", content: "What's the weather like in Boston today?" },
       ],
@@ -590,7 +593,7 @@ describe("OpenAI integration E2E tests", () => {
     });
 
     await wrappedOpenAI.chat.completions.create({
-      model: "gpt-3.5-turbo",
+      model: "gpt-4o-mini",
       messages: [
         { role: "user", content: "What's the weather like in Boston today?" },
       ],
@@ -599,7 +602,7 @@ describe("OpenAI integration E2E tests", () => {
     });
 
     await wrappedOpenAI.chat.completions.create({
-      model: "gpt-3.5-turbo",
+      model: "gpt-4o-mini",
       messages: [
         { role: "user", content: "What's the weather like in Boston today?" },
       ],
@@ -629,7 +632,7 @@ describe("OpenAI integration E2E tests", () => {
       max_tokens: 300,
     });
     expect(generation.usageDetails).toBeDefined();
-    expect(generation.model).toContain("gpt-3.5-turbo");
+    expect(generation.model).toContain("gpt-4o-mini");
     expect(generation.usageDetails).toMatchObject({
       input: expect.any(Number),
       output: expect.any(Number),
@@ -656,7 +659,7 @@ describe("OpenAI integration E2E tests", () => {
 
     const res = await wrappedOpenAI.chat.completions.create({
       messages: [{ role: "system", content: "Tell me a story about a king." }],
-      model: "gpt-3.5-turbo",
+      model: "gpt-4o-mini",
       user: "langfuse-user@gmail.com",
       max_tokens: 300,
     });
@@ -685,7 +688,7 @@ describe("OpenAI integration E2E tests", () => {
       max_tokens: 300,
     });
     expect(generation.usageDetails).toBeDefined();
-    expect(generation.model).toContain("gpt-3.5-turbo");
+    expect(generation.model).toContain("gpt-4o-mini");
     expect(generation.usageDetails).toMatchObject({
       input: expect.any(Number),
       output: expect.any(Number),
@@ -775,7 +778,7 @@ describe("OpenAI integration E2E tests", () => {
 
     const res = await wrappedOpenAI.chat.completions.create({
       messages: [{ role: "system", content: "Tell me a story about a king." }],
-      model: "gpt-3.5-turbo",
+      model: "gpt-4o-mini",
       user: "langfuse-user@gmail.com",
       max_tokens: 300,
     });
@@ -802,7 +805,7 @@ describe("OpenAI integration E2E tests", () => {
       max_tokens: 300,
     });
     expect(generation.usageDetails).toBeDefined();
-    expect(generation.model).toContain("gpt-3.5-turbo");
+    expect(generation.model).toContain("gpt-4o-mini");
     expect(generation.usageDetails).toMatchObject({
       input: expect.any(Number),
       output: expect.any(Number),

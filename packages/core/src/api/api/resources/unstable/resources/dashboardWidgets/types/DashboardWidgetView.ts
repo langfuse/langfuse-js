@@ -6,10 +6,12 @@ export type DashboardWidgetView =
   | "observations"
   | "scores-numeric"
   | "scores-boolean"
-  | "scores-categorical";
+  | "scores-categorical"
+  | "billable-units";
 export const DashboardWidgetView = {
   Observations: "observations",
   ScoresNumeric: "scores-numeric",
   ScoresBoolean: "scores-boolean",
   ScoresCategorical: "scores-categorical",
+  BillableUnits: "billable-units",
 } as const;
