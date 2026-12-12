@@ -655,7 +655,7 @@ export class ExperimentManager {
       includeItemResults = false,
     } = params;
 
-    if (itemResults.length === 0) {
+    if (itemResults.length === 0 && runEvaluations.length === 0) {
       return "No experiment results to display.";
     }
 
@@ -716,7 +716,7 @@ export class ExperimentManager {
           output += `\n   Trace:\n   ${traceUrl}\n`;
         }
       }
-    } else {
+    } else if (itemResults.length > 0) {
       output += `Individual Results: Hidden (${itemResults.length} items)\n`;
       output += "💡 Call format({ includeItemResults: true }) to view them\n";
     }
