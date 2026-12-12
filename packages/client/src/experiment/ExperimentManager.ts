@@ -131,6 +131,7 @@ export class ExperimentManager {
    *
    * @throws {Error} When task execution fails and cannot be handled gracefully
    * @throws {Error} When required evaluators fail critically
+   * @throws {RangeError} When maxConcurrency is less than 1 or NaN
    *
    * @example Simple experiment
    * ```typescript
@@ -193,6 +194,10 @@ export class ExperimentManager {
       maxConcurrency = 50,
       runEvaluators,
     } = config;
+
+    if (!(maxConcurrency >= 1)) {
+      throw new RangeError("`maxConcurrency` must be at least 1.");
+    }
 
     if (providedExperimentId !== undefined && !providedExperimentId.trim()) {
       throw new Error(
