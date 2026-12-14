@@ -110,4 +110,34 @@ describe("span-filter", () => {
     expect(isKnownLLMInstrumentor(span)).toBe(false);
     expect(isDefaultExportSpan(span)).toBe(false);
   });
+
+  it("exports MCP SDK v2 tools/call and prompts/get spans while filtering protocol-only spans", () => {
+    const toolCallSpan = createTestSpan({
+      instrumentationScopeName: "@modelcontextprotocol/server",
+      attributes: {
+        "mcp.method.name": "tools/call",
+        "mcp.protocol.version": "2025-11-25",
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": "get-weather",
+      },
+    });
+    const promptGetSpan = createTestSpan({
+      instrumentationScopeName: "@modelcontextprotocol/server",
+      attributes: {
+        "mcp.method.name": "prompts/get",
+        "gen_ai.prompt.name": "summarize",
+      },
+    });
+    const toolsListSpan = createTestSpan({
+      instrumentationScopeName: "@modelcontextprotocol/server",
+      attributes: {
+        "mcp.method.name": "tools/list",
+        "mcp.protocol.version": "2025-11-25",
+      },
+    });
+
+    expect(isDefaultExportSpan(toolCallSpan)).toBe(true);
+    expect(isDefaultExportSpan(promptGetSpan)).toBe(true);
+    expect(isDefaultExportSpan(toolsListSpan)).toBe(false);
+  });
 });
