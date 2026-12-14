@@ -12,7 +12,7 @@ export interface DecisionModelEvaluatorVersion
   questions: LangfuseAPI.DecisionModelQuestion[];
   /** State keys available to the questions and evaluation-rule mappings. */
   variables: string[];
-  /** Default mapping from observation data to state keys. */
+  /** Default mapping from observation or trace data to state keys. */
   variableMapping: LangfuseAPI.PromptVariableMappingRead[];
   /** Decision-model connection and model used for evaluation. */
   modelConfig: LangfuseAPI.EvaluatorModelConfig;
