@@ -40,34 +40,48 @@ describe("OpenAI integration", () => {
     await teardownTestEnvironment(testEnv);
   });
 
-  it.each(["max_tokens", "max_completion_tokens"])(
-    "records the chat completion limit under %s",
-    async (parameter) => {
-      const client = {
-        chat: {
-          completions: {
-            create: async (_params: unknown) => ({
-              choices: [{ message: { role: "assistant", content: "hi" } }],
-            }),
-          },
+  it.each([
+    ["max_tokens", false],
+    ["max_tokens", true],
+    ["max_completion_tokens", false],
+    ["max_completion_tokens", true],
+  ] as const)("records %s with stream=%s", async (parameter, stream) => {
+    const message = { role: "assistant", content: "hi" };
+    async function* chunks() {
+      yield { choices: [{ delta: message }] };
+    }
+    const client = {
+      chat: {
+        completions: {
+          create: async (params: {
+            stream: boolean;
+            messages: unknown[];
+            model: string;
+          }) => (params.stream ? chunks() : { choices: [{ message }] }),
         },
-      };
-      const traced = observeOpenAI(client, { generationName: "chat-limit" });
+      },
+    };
+    const traced = observeOpenAI(client, { generationName: "chat-limit" });
 
-      await traced.chat.completions.create({
-        model: "gpt-test",
-        messages: [{ role: "user", content: "hello" }],
-        [parameter]: 128,
-      });
-      await waitForSpanExport(testEnv.mockExporter, 1);
+    const response = await traced.chat.completions.create({
+      model: "gpt-test",
+      messages: [{ role: "user", content: "hello" }],
+      stream,
+      [parameter]: 128,
+    });
+    if (Symbol.asyncIterator in response) {
+      for await (const chunk of response) {
+        expect(chunk.choices[0].delta.content).toBe("hi");
+      }
+    }
+    await waitForSpanExport(testEnv.mockExporter, 1);
 
-      assertions.expectSpanAttributeContains(
-        "chat-limit",
-        LangfuseOtelSpanAttributes.OBSERVATION_MODEL_PARAMETERS,
-        `"${parameter}":128`,
-      );
-    },
-  );
+    assertions.expectSpanAttributeContains(
+      "chat-limit",
+      LangfuseOtelSpanAttributes.OBSERVATION_MODEL_PARAMETERS,
+      `"${parameter}":128`,
+    );
+  });
 
   it("should return the response when response metadata exceeds the attribute limit", async () => {
     const response = {
