@@ -75,6 +75,7 @@ export * from "./models/client/requests/index.js";
 export * from "./observations/client/requests/index.js";
 export * from "./opentelemetry/client/requests/index.js";
 export * from "./organizationModels/client/requests/index.js";
+export * from "./organizations/client/requests/index.js";
 export * from "./projects/client/requests/index.js";
 export * from "./promptVersion/client/requests/index.js";
 export * from "./prompts/client/requests/index.js";
