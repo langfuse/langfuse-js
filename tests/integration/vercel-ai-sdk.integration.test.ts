@@ -1,5 +1,6 @@
 import { LangfuseOtelSpanAttributes } from "@langfuse/core";
 import { LangfuseVercelAiSdkIntegration } from "@langfuse/vercel-ai-sdk";
+import { SpanStatusCode } from "@opentelemetry/api";
 import {
   experimental_extract as extract,
   type Experimental_ExtractionModel,
@@ -107,5 +108,60 @@ describe("Vercel AI SDK integration", () => {
     expect(
       operation?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME],
     ).toBeUndefined();
+  });
+
+  it("should record the error on both extract spans when the extraction model throws", async () => {
+    const failure = new Error("extraction backend unavailable");
+
+    await expect(
+      extract({
+        model: {
+          ...mockExtractionModel(),
+          doExtract: async () => {
+            throw failure;
+          },
+        },
+        state: "I ordered two laptops last week.",
+        fields: {
+          product: { type: "text", instructions: "The product ordered" },
+        },
+        telemetry: {
+          functionId: "order-extraction",
+          integrations: new LangfuseVercelAiSdkIntegration(),
+        },
+      }),
+    ).rejects.toBe(failure);
+
+    await waitForSpanExport(testEnv.mockExporter, 2, 2000);
+
+    const spans = testEnv.mockExporter.exportedSpans;
+    expect(spans).toHaveLength(2);
+
+    const operation = spans.find((span) => !span.parentSpanContext);
+    const modelCall = spans.find(
+      (span) =>
+        span.parentSpanContext?.spanId === operation?.spanContext().spanId,
+    );
+    expect(operation).toBeDefined();
+    expect(modelCall).toBeDefined();
+    expect(modelCall?.spanContext().traceId).toBe(
+      operation?.spanContext().traceId,
+    );
+
+    for (const span of [operation, modelCall]) {
+      expect(span?.status).toEqual({
+        code: SpanStatusCode.ERROR,
+        message: "extraction backend unavailable",
+      });
+      expect(span?.events).toEqual([
+        expect.objectContaining({
+          name: "exception",
+          attributes: expect.objectContaining({
+            "exception.type": "Error",
+            "exception.message": "extraction backend unavailable",
+          }),
+        }),
+      ]);
+    }
   });
 });
