@@ -40,6 +40,35 @@ describe("OpenAI integration", () => {
     await teardownTestEnvironment(testEnv);
   });
 
+  it.each(["max_tokens", "max_completion_tokens"])(
+    "records the chat completion limit under %s",
+    async (parameter) => {
+      const client = {
+        chat: {
+          completions: {
+            create: async (_params: unknown) => ({
+              choices: [{ message: { role: "assistant", content: "hi" } }],
+            }),
+          },
+        },
+      };
+      const traced = observeOpenAI(client, { generationName: "chat-limit" });
+
+      await traced.chat.completions.create({
+        model: "gpt-test",
+        messages: [{ role: "user", content: "hello" }],
+        [parameter]: 128,
+      });
+      await waitForSpanExport(testEnv.mockExporter, 1);
+
+      assertions.expectSpanAttributeContains(
+        "chat-limit",
+        LangfuseOtelSpanAttributes.OBSERVATION_MODEL_PARAMETERS,
+        `"${parameter}":128`,
+      );
+    },
+  );
+
   it("should return the response when response metadata exceeds the attribute limit", async () => {
     const response = {
       id: "resp_1",
