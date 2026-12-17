@@ -1,4 +1,5 @@
 import {
+  bigintToJsonValue,
   dropMetadataOverSpanAttributeLimit,
   getGlobalLogger,
   LangfuseOtelSpanAttributes,
@@ -142,7 +143,11 @@ function _serialize(obj: unknown): string | undefined {
   try {
     if (typeof obj === "string") return obj;
 
-    return obj != null ? JSON.stringify(obj) : undefined;
+    return obj != null
+      ? JSON.stringify(obj, (_, v) =>
+          typeof v === "bigint" ? bigintToJsonValue(v) : v,
+        )
+      : undefined;
   } catch {
     return "<failed to serialize>";
   }
