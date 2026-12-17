@@ -11,7 +11,7 @@ export interface DecisionModelEvaluator extends LangfuseAPI.EvaluatorBase {
   questions: LangfuseAPI.DecisionModelQuestion[];
   /** State keys available to the questions and evaluation-rule mappings. */
   variables: string[];
-  /** Default mapping from observation data to state keys for the latest version. */
+  /** Default mapping from observation or trace data to state keys for the latest version. */
   variableMapping: LangfuseAPI.PromptVariableMappingRead[];
   /** Decision-model connection and model used by the latest version. */
   modelConfig: LangfuseAPI.EvaluatorModelConfig;
