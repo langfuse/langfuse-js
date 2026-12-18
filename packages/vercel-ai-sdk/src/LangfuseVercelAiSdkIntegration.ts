@@ -28,15 +28,24 @@ import type {
 import type { LangfuseVercelAiSdkIntegrationOptions } from "./types.js";
 import { createLangfuseObservationAttributes } from "./utils.js";
 
+// Resolve hook events against the consumer's AI SDK: older v7 releases lack
+// the experimental hooks, and the delegate's types come from its own `ai` copy.
+type TelemetryHookEvent<Hook extends string> = Hook extends keyof Telemetry
+  ? NonNullable<Telemetry[Hook]> extends (event: infer Event) => unknown
+    ? Event
+    : never
+  : never;
+
 /**
  * Langfuse telemetry integration for Vercel AI SDK v7 (`ai@7`).
  *
  * Register this once at application startup (or pass it per-call via
  * `telemetry.integrations`) and every AI SDK call — `generateText`,
- * `streamText`, `generateObject`, `embed`, tool executions — is traced as
- * Langfuse observations. Requires the `LangfuseSpanProcessor` from
- * `@langfuse/otel` to be registered with your OpenTelemetry setup; this
- * integration only creates spans, the processor exports them to Langfuse.
+ * `streamText`, `generateObject`, `embed`, `experimental_extract`, tool
+ * executions — is traced as Langfuse observations. Requires the
+ * `LangfuseSpanProcessor` from `@langfuse/otel` to be registered with your
+ * OpenTelemetry setup; this integration only creates spans, the processor
+ * exports them to Langfuse.
  *
  * For AI SDK versions ≤6, do not use this class — enable
  * `experimental_telemetry: { isEnabled: true }` on each call instead; the
@@ -171,6 +180,30 @@ export class LangfuseVercelAiSdkIntegration implements Telemetry {
 
   onRerankEnd(event: RerankingModelCallEndEvent): void {
     this.delegate.onRerankEnd(event);
+  }
+
+  experimental_onExtractStart(
+    event: TelemetryHookEvent<"experimental_onExtractStart">,
+  ): void {
+    this.delegate.experimental_onExtractStart(event);
+  }
+
+  experimental_onExtractionModelCallStart(
+    event: TelemetryHookEvent<"experimental_onExtractionModelCallStart">,
+  ): void {
+    this.delegate.experimental_onExtractionModelCallStart(event);
+  }
+
+  experimental_onExtractionModelCallEnd(
+    event: TelemetryHookEvent<"experimental_onExtractionModelCallEnd">,
+  ): void {
+    this.delegate.experimental_onExtractionModelCallEnd(event);
+  }
+
+  experimental_onExtractEnd(
+    event: TelemetryHookEvent<"experimental_onExtractEnd">,
+  ): void {
+    this.delegate.experimental_onExtractEnd(event);
   }
 
   onEnd(
