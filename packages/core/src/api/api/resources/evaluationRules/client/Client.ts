@@ -63,15 +63,20 @@ export class EvaluationRules {
   /**
    * Create an evaluation rule using stable evaluator identifiers.
    *
-   * An evaluation rule defines **which** incoming observations should be evaluated and how prompt variables should be populated.
+   * An evaluation rule defines **which** incoming observations or traces should be evaluated and how prompt variables should be populated.
    *
    * Key behavior:
    * - rule names are not identifiers and do not need to be unique
    * - rules always use the latest version of each associated evaluator
    * - an enabled rule requires at least one evaluator assignment
-   * - omit `sampling` to evaluate every matching observation
-   * - omit `filter` to match every incoming observation
-   * - `datasetId` is the public filter name for selecting experiment datasets
+   * - omit `target` to create an observation rule; set `target=trace` to evaluate the messages of whole traces. The target cannot be changed later.
+   * - omit `sampling` to evaluate every matching observation, or every matching trace for trace rules
+   * - omit `filter` to match every incoming observation, or every trace for trace rules
+   * - `datasetId` is the public filter name for selecting experiment datasets on observation rules
+   *
+   * Trace rules accept only the trace filter columns and operators listed on `EvaluationRuleFilter`. Every `llm_as_judge` and `decision_model` assignment must read only `threads`, from the evaluator's default mapping or a rule-specific `variableMapping`; Langfuse does not fill one in. Observation rules reject `threads` mappings. Both are rejected with `400`.
+   *
+   * Deployments that run `LANGFUSE_MIGRATION_V4_WRITE_MODE=legacy` do not write the events table that trace rules read, so creating a trace rule there returns `403`.
    *
    * @param {LangfuseAPI.CreateEvaluationRuleRequest} request
    * @param {EvaluationRules.RequestOptions} requestOptions - Request-specific configuration.
@@ -93,6 +98,7 @@ export class EvaluationRules {
    * @example
    *     await client.evaluationRules.create({
    *         name: "name",
+   *         target: undefined,
    *         enabled: true,
    *         sampling: undefined,
    *         filter: undefined,
@@ -257,7 +263,7 @@ export class EvaluationRules {
   /**
    * List evaluation rules in newest-first creation order.
    *
-   * This includes legacy trace and dataset rules so they can be inspected and migrated. Treat the cursor as opaque and return it unchanged.
+   * This includes legacy rules, so they can be inspected and migrated. Use `target` to list one kind of rule. Treat the cursor as opaque and return it unchanged.
    *
    * @param {LangfuseAPI.ListEvaluationRulesRequest} request
    * @param {EvaluationRules.RequestOptions} requestOptions - Request-specific configuration.
@@ -290,7 +296,7 @@ export class EvaluationRules {
     request: LangfuseAPI.ListEvaluationRulesRequest = {},
     requestOptions?: EvaluationRules.RequestOptions,
   ): Promise<core.WithRawResponse<LangfuseAPI.EvaluationRulesPage>> {
-    const { limit, cursor } = request;
+    const { limit, cursor, target } = request;
     const _queryParams: Record<
       string,
       string | string[] | object | object[] | null
@@ -301,6 +307,10 @@ export class EvaluationRules {
 
     if (cursor != null) {
       _queryParams["cursor"] = cursor;
+    }
+
+    if (target != null) {
+      _queryParams["target"] = target;
     }
 
     let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
@@ -427,7 +437,7 @@ export class EvaluationRules {
   }
 
   /**
-   * Get one evaluation rule, including a legacy trace or dataset rule, by its stable identifier.
+   * Get one evaluation rule, including a legacy rule, by its stable identifier.
    *
    * @param {string} evaluationRuleId - Stable evaluation-rule identifier returned by the evaluation-rule endpoints.
    * @param {Record<string, never>} request - Takes no fields yet. Reserves the position for query parameters that later API versions may add, so `requestOptions` never moves.
@@ -590,7 +600,9 @@ export class EvaluationRules {
    *
    * Provide only the fields to change. Providing `evaluatorAssignments` replaces the complete assignment list. Replacing the list with an empty array disables the rule. Setting `enabled=true` is rejected when the resulting assignment list is empty, including when both fields are sent in the same request.
    *
-   * Legacy trace and dataset rules follow the existing lifecycle restrictions: they can be deactivated with `enabled=false`, but their name, filters, sampling, and evaluator assignments cannot be changed.
+   * A rule's `target` cannot be changed. Trace rules accept trace filter columns and only `threads` variable mappings; observation rules reject `threads` mappings. Both are rejected with `400`.
+   *
+   * Legacy rules follow the existing lifecycle restrictions: they can be deactivated with `enabled=false`, but their name, filters, sampling, and evaluator assignments cannot be changed.
    *
    * @param {string} evaluationRuleId - Stable evaluation-rule identifier returned by the evaluation-rule endpoints.
    * @param {LangfuseAPI.UpdateEvaluationRuleRequest} request
@@ -775,7 +787,7 @@ export class EvaluationRules {
    *
    * This removes the live-ingestion rule only. It does not delete associated evaluators or scores already produced by them.
    *
-   * Legacy trace and dataset rules can also be deleted. Their evaluators and previously produced scores are preserved.
+   * Legacy rules can also be deleted. Their evaluators and previously produced scores are preserved.
    *
    * @param {string} evaluationRuleId - Stable evaluation-rule identifier returned by the evaluation-rule endpoints.
    * @param {Record<string, never>} request - Takes no fields yet. Reserves the position for query parameters that later API versions may add, so `requestOptions` never moves.
