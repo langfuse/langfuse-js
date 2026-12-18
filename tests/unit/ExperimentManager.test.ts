@@ -1,6 +1,6 @@
 import { ExperimentManager } from "@langfuse/client";
 import { createStableExperimentId, getGlobalLogger } from "@langfuse/core";
-import { createTraceId } from "@langfuse/tracing";
+import { createTraceId, setLangfuseTracerProvider } from "@langfuse/tracing";
 import { trace } from "@opentelemetry/api";
 import {
   AlwaysOnSampler,
@@ -423,5 +423,43 @@ describe("ExperimentManager without tracing", () => {
     expect(langfuseClient.getProjectId).not.toHaveBeenCalled();
     expect(result.experimentUrl).toBeUndefined();
     expect(result.itemResults).toHaveLength(1);
+  });
+});
+
+describe("ExperimentManager with an isolated tracer provider", () => {
+  afterEach(() => {
+    setLangfuseTracerProvider(null);
+    trace.disable();
+    vi.restoreAllMocks();
+  });
+
+  it("treats tracing as enabled when only setLangfuseTracerProvider is used", async () => {
+    trace.disable();
+    setLangfuseTracerProvider(new BasicTracerProvider());
+    const warn = vi
+      .spyOn(getGlobalLogger(), "warn")
+      .mockImplementation(() => {});
+    const langfuseClient = createLangfuseClientMock();
+
+    const result = await createManager(langfuseClient).run({
+      name: "isolated-provider-run",
+      runName: "my-run",
+      data: [datasetItem("item-1", "a")],
+      task: async ({ input }) => input,
+    });
+
+    const expectedId = await createStableExperimentId({
+      projectId: "project-1",
+      datasetId: "dataset-1",
+      runName: "my-run",
+    });
+    expect(result.itemResults[0].traceId).toMatch(/^(?!0{32})[0-9a-f]{32}$/);
+    expect(result.experimentUrl).toBe(
+      `https://langfuse.test/project/project-1/experiments/results?baseline=${expectedId}`,
+    );
+    expect(result.experimentId).toBe(expectedId);
+    expect(warn).not.toHaveBeenCalledWith(
+      expect.stringContaining("OpenTelemetry has not been set up"),
+    );
   });
 });
