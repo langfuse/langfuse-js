@@ -23,6 +23,13 @@ describe("Langfuse Datasets E2E", () => {
   let testEnv: ServerTestEnvironment;
   let assertions: ServerAssertions;
 
+  // Pin the model: autoevals' built-in default can be retired by OpenAI.
+  // GPT-6 models only support tool calling through the Responses API.
+  const autoevalsFactuality = createEvaluatorFromAutoevals(Factuality, {
+    model: "gpt-6.1-terra",
+    use_responses_api: true,
+  });
+
   const dataset = [
     {
       input: "Germany",
@@ -135,7 +142,7 @@ describe("Langfuse Datasets E2E", () => {
       data: dataset,
       task,
       evaluators: [
-        createEvaluatorFromAutoevals(Factuality),
+        autoevalsFactuality,
         createEvaluatorFromAutoevals(Levenshtein),
         factualityEvaluator,
       ],
@@ -236,7 +243,7 @@ describe("Langfuse Datasets E2E", () => {
       description: "Country capital experiment",
       task,
       evaluators: [
-        createEvaluatorFromAutoevals(Factuality),
+        autoevalsFactuality,
         createEvaluatorFromAutoevals(Levenshtein),
         factualityEvaluator,
       ],
@@ -351,7 +358,7 @@ describe("Langfuse Datasets E2E", () => {
       runName: customRunName,
       description: "Testing custom run name",
       task,
-      evaluators: [createEvaluatorFromAutoevals(Factuality)],
+      evaluators: [autoevalsFactuality],
     });
 
     await testEnv.spanProcessor.forceFlush();
@@ -384,7 +391,7 @@ describe("Langfuse Datasets E2E", () => {
       description: "Testing custom run name with local data",
       data: dataset.slice(0, 2),
       task,
-      evaluators: [createEvaluatorFromAutoevals(Factuality)],
+      evaluators: [autoevalsFactuality],
     });
 
     await testEnv.spanProcessor.forceFlush();
@@ -410,7 +417,7 @@ describe("Langfuse Datasets E2E", () => {
         data: dataset.slice(0, 1), // Just one item
         task,
         evaluators: [
-          createEvaluatorFromAutoevals(Factuality), // This should work
+          autoevalsFactuality, // This should work
           failingEvaluator, // This should fail
         ],
       });
@@ -434,7 +441,7 @@ describe("Langfuse Datasets E2E", () => {
         description: "Test task error handling",
         data: dataset.slice(0, 1),
         task: failingTask,
-        evaluators: [createEvaluatorFromAutoevals(Factuality)],
+        evaluators: [autoevalsFactuality],
       });
 
       await testEnv.spanProcessor.forceFlush();
@@ -459,7 +466,7 @@ describe("Langfuse Datasets E2E", () => {
         task: mixedTask,
         // This evaluator is unrelated to failure continuation, but preserves the
         // existing AutoEvals/OpenAI coverage in this E2E test.
-        evaluators: [createEvaluatorFromAutoevals(Factuality)],
+        evaluators: [autoevalsFactuality],
       });
 
       await testEnv.spanProcessor.forceFlush();
@@ -480,7 +487,7 @@ describe("Langfuse Datasets E2E", () => {
         description: "Test run evaluator error handling",
         data: dataset.slice(0, 1),
         task,
-        evaluators: [createEvaluatorFromAutoevals(Factuality)],
+        evaluators: [autoevalsFactuality],
         runEvaluators: [failingRunEvaluator],
       });
 
@@ -500,7 +507,7 @@ describe("Langfuse Datasets E2E", () => {
         description: "Test empty dataset handling",
         data: [],
         task,
-        evaluators: [createEvaluatorFromAutoevals(Factuality)],
+        evaluators: [autoevalsFactuality],
         runEvaluators: [levenshteinAverageRunEvaluator],
       });
 
@@ -524,7 +531,7 @@ describe("Langfuse Datasets E2E", () => {
         description: "Test incomplete dataset handling",
         data: incompleteDataset,
         task,
-        evaluators: [createEvaluatorFromAutoevals(Factuality)],
+        evaluators: [autoevalsFactuality],
       });
 
       await testEnv.spanProcessor.forceFlush();
@@ -638,7 +645,7 @@ describe("Langfuse Datasets E2E", () => {
         description: "Test format options",
         data: dataset,
         task,
-        evaluators: [createEvaluatorFromAutoevals(Factuality)],
+        evaluators: [autoevalsFactuality],
         runEvaluators: [levenshteinAverageRunEvaluator],
       });
 
@@ -875,7 +882,7 @@ describe("Langfuse Datasets E2E", () => {
         name: "Experiment 1",
         description: "First experiment",
         task,
-        evaluators: [createEvaluatorFromAutoevals(Factuality)],
+        evaluators: [autoevalsFactuality],
       });
 
       await testEnv.spanProcessor.forceFlush();
