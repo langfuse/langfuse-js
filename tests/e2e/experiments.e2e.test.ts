@@ -27,7 +27,7 @@ describe("Langfuse Datasets E2E", () => {
   // GPT-6 models only support tool calling through the Responses API.
   const autoevalsFactuality = createEvaluatorFromAutoevals(Factuality, {
     model: "gpt-6.1-terra",
-    use_responses_api: true,
+    useResponsesApi: true,
   });
 
   const dataset = [
