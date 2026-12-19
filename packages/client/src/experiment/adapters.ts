@@ -92,3 +92,4 @@ type Params<E> = Parameters<
 >[0] extends infer P
   ? Omit<P, "input" | "output" | "expected">
   : never;
+export { createTaskFromThrong } from "./throng.js";
