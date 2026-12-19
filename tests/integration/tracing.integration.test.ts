@@ -96,6 +96,27 @@ describe("Tracing Methods Interoperability E2E Tests", () => {
       );
     });
 
+    it("should serialize bigint values in input and output", async () => {
+      const span = startObservation("bigint-span", {
+        input: { userId: 42n, query: "select" },
+        output: { rows: [{ id: 2n ** 60n, name: "a" }] },
+      });
+      span.end();
+
+      await waitForSpanExport(testEnv.mockExporter, 1);
+
+      assertions.expectSpanAttribute(
+        "bigint-span",
+        LangfuseOtelSpanAttributes.OBSERVATION_INPUT,
+        '{"userId":42,"query":"select"}',
+      );
+      assertions.expectSpanAttribute(
+        "bigint-span",
+        LangfuseOtelSpanAttributes.OBSERVATION_OUTPUT,
+        '{"rows":[{"id":"1152921504606846976","name":"a"}]}',
+      );
+    });
+
     it("should handle span with error status", async () => {
       const span = startObservation("error-span");
       // Use update method to set error status in attributes
