@@ -41,7 +41,7 @@ export function createTaskFromThrong({
       input: string;
       shell: false;
       timeout: number;
-      reject: false;
+      reject: true;
       encoding: "utf8";
     },
   ) => PromiseLike<{ stdout: string; exitCode?: number }>;
@@ -56,9 +56,12 @@ export function createTaskFromThrong({
     !repo.trim() ||
     !model.trim() ||
     !Number.isSafeInteger(timeoutMs) ||
-    timeoutMs <= 0
+    timeoutMs <= 0 ||
+    timeoutMs > 2_147_483_647
   ) {
-    throw new Error("Expected a checkout, model and positive Throng timeout.");
+    throw new Error(
+      "Expected a checkout, model and valid Throng timeout in milliseconds.",
+    );
   }
   const args = [
     "--mode",
@@ -93,7 +96,7 @@ export function createTaskFromThrong({
         input,
         shell: false,
         timeout: timeoutMs,
-        reject: false,
+        reject: true,
         encoding: "utf8",
       });
       if (result.exitCode !== 0) throw new Error();

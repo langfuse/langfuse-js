@@ -30,7 +30,7 @@ describe("createTaskFromThrong", () => {
         input,
         shell: false,
         timeout: 9000,
-        reject: false,
+        reject: true,
         encoding: "utf8",
       },
     );
@@ -47,6 +47,11 @@ describe("createTaskFromThrong", () => {
       "--",
       "throng",
     ]);
+  });
+  it("rejects timeouts that overflow the runner timer", () => {
+    expect(() =>
+      createTaskFromThrong({ ...config, execute: vi.fn(), timeoutMs: 2 ** 31 }),
+    ).toThrow("timeout");
   });
   it("rejects missing input before launching", async () => {
     const execute = vi.fn();
