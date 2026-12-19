@@ -14,6 +14,7 @@ export const parseInputArgs = (
     frequency_penalty: args.frequency_penalty,
     logit_bias: args.logit_bias,
     logprobs: args.logprobs,
+    max_completion_tokens: args.max_completion_tokens,
     max_tokens: args.max_tokens,
     n: args.n,
     presence_penalty: args.presence_penalty,
