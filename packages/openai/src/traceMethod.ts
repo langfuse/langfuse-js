@@ -156,58 +156,44 @@ function tracePromise(
   source: Promise<unknown>,
   generation: LangfuseGeneration,
 ) {
-  const parse = () =>
-    source
+  const onError = (error: unknown): never => {
+    recordError(generation, error);
+    throw error;
+  };
+  if (!isAPIPromise(source)) {
+    return source
       .then((result) => traceResult(result, generation))
-      .catch((error) => {
-        recordError(generation, error);
-        throw error;
-      });
-  if (!isAPIPromise(source)) return parse();
+      .catch(onError);
+  }
 
-  return wrapAPIPromise(source, parse, generation);
-}
-
-function wrapAPIPromise(
-  source: APIPromise<unknown>,
-  parse: () => Promise<unknown>,
-  generation: LangfuseGeneration,
-) {
-  // Calling then() eagerly would consume the body before asResponse().
-  let parsed: Promise<unknown> | undefined;
-  let endedWithoutParsing = false;
-  const read = () => {
-    parsed ??= endedWithoutParsing ? Promise.resolve(source) : parse();
-    return parsed;
+  // Only an explicit asResponse() opts out of parsing. An await may come much later.
+  let raw: Promise<Response> | undefined;
+  let parsed: ReturnType<typeof source.withResponse> | undefined;
+  const withResponse = () => {
+    if (raw) return source.withResponse();
+    return (parsed ??= source
+      .withResponse()
+      .then((result) => ({
+        ...result,
+        data: traceResult(result.data, generation),
+      }))
+      .catch(onError));
   };
-
-  // Finish raw and unconsumed requests even when no parser runs.
-  const raw = source.asResponse();
-  const finishRaw = (finish: () => void) => {
-    if (parsed) return;
-    endedWithoutParsing = true;
-    finish();
+  const asResponse = () => {
+    if (parsed) return source.asResponse();
+    return (raw ??= source.asResponse().then((response) => {
+      generation.end();
+      return response;
+    }, onError));
   };
-  void raw.then(
-    () => finishRaw(() => generation.end()),
-    (error) => finishRaw(() => recordError(generation, error)),
-  );
 
   return new Proxy(source, {
     get(target, key) {
-      if (key === "asResponse") return () => raw;
-      if (key === "withResponse") {
-        return async () => {
-          const [data, response] = await Promise.all([
-            read(),
-            target.withResponse(),
-          ]);
-          return { ...response, data };
-        };
-      }
+      if (key === "asResponse") return asResponse;
+      if (key === "withResponse") return withResponse;
       if (key === "then" || key === "catch" || key === "finally") {
         return (...args: unknown[]) => {
-          const promise = read();
+          const promise = withResponse().then(({ data }) => data);
           return Reflect.apply(promise[key], promise, args);
         };
       }

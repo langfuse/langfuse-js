@@ -1,3 +1,5 @@
+import { setImmediate } from "node:timers/promises";
+
 import { observeOpenAI } from "@langfuse/openai";
 import { LangfuseOtelSpanAttributes } from "@langfuse/tracing";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace-base";
@@ -63,15 +65,20 @@ describe("OpenAI integration", () => {
     return { request, fetch };
   }
 
-  it("shares the traced completion between await and withResponse()", async () => {
-    const response = Response.json(
+  function completionResponse() {
+    return Response.json(
       {
         id: "chatcmpl-test",
         model: "gpt-test",
         choices: [{ message: { role: "assistant", content: "Hello" } }],
+        usage: { prompt_tokens: 2, completion_tokens: 1, total_tokens: 3 },
       },
       { headers: { "x-request-id": "req_test" } },
     );
+  }
+
+  it("shares the traced completion between await and withResponse()", async () => {
+    const response = completionResponse();
     const { request, fetch } = createRequest(response);
     const [result, data] = await Promise.all([request.withResponse(), request]);
     expect(result.data).toBe(data);
@@ -88,6 +95,7 @@ describe("OpenAI integration", () => {
   it("leaves the body readable for asResponse()", async () => {
     const response = Response.json({ message: "raw" });
     const { request } = createRequest(response);
+    await setImmediate();
     const raw = await request.asResponse();
     expect(raw).toBe(response);
     expect(raw.bodyUsed).toBe(false);
@@ -143,12 +151,30 @@ describe("OpenAI integration", () => {
     ).toBe("ERROR");
   });
 
-  it("ends an unconsumed request without reading the raw body", async () => {
-    const response = Response.json({ message: "raw" });
-    const { request } = createRequest(response);
-    await exportedSpan();
-    expect((await request.asResponse()).bodyUsed).toBe(false);
-  });
+  it.each(["await", "withResponse"] as const)(
+    "records output and usage when %s runs after the response arrives",
+    async (method) => {
+      const { request } = createRequest(completionResponse());
+      // Let the in-memory fetch settle before selecting a response helper.
+      await setImmediate();
+      const data =
+        method === "await"
+          ? await request
+          : (await request.withResponse()).data;
+      expect(data.choices[0].message.content).toBe("Hello");
+      const { attributes } = await exportedSpan();
+      expect(
+        attributes[LangfuseOtelSpanAttributes.OBSERVATION_OUTPUT],
+      ).toContain("Hello");
+      const usage =
+        attributes[LangfuseOtelSpanAttributes.OBSERVATION_USAGE_DETAILS];
+      expect(JSON.parse(String(usage))).toEqual({
+        input: 2,
+        output: 1,
+        total: 3,
+      });
+    },
+  );
 
   it("should return the response when response metadata exceeds the attribute limit", async () => {
     const response = {
