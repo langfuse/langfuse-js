@@ -66,13 +66,12 @@ export class LangfusePromptCache {
 
   public addRefreshingPromise(key: string, promise: Promise<any>): void {
     this._refreshingKeys.set(key, promise);
-    promise
-      .then(() => {
+    const clear = () => {
+      if (this._refreshingKeys.get(key) === promise) {
         this._refreshingKeys.delete(key);
-      })
-      .catch(() => {
-        this._refreshingKeys.delete(key);
-      });
+      }
+    };
+    void promise.then(clear, clear);
   }
 
   public isRefreshing(key: string): boolean {
@@ -89,6 +88,7 @@ export class LangfusePromptCache {
     for (const key of this._cache.keys()) {
       if (key.startsWith(promptName)) {
         this._cache.delete(key);
+        this._refreshingKeys.delete(key);
       }
     }
   }
