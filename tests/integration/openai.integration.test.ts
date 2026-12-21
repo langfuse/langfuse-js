@@ -1,6 +1,7 @@
 import { observeOpenAI } from "@langfuse/openai";
 import { LangfuseOtelSpanAttributes } from "@langfuse/tracing";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace-base";
+import OpenAI from "openai";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import { SpanAssertions } from "./helpers/assertions.js";
@@ -38,6 +39,115 @@ describe("OpenAI integration", () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await teardownTestEnvironment(testEnv);
+  });
+
+  const params = {
+    model: "gpt-test",
+    messages: [{ role: "user" as const, content: "Hi" }],
+  };
+
+  function createClient(fetch: () => Promise<Response>) {
+    return observeOpenAI(new OpenAI({ apiKey: "test", fetch }));
+  }
+
+  async function exportedSpan() {
+    await waitForSpanExport(testEnv.mockExporter, 1);
+    const spans = testEnv.mockExporter.exportedSpans;
+    expect(spans).toHaveLength(1);
+    return spans[0];
+  }
+
+  function createRequest(response: Response) {
+    const fetch = vi.fn(async () => response);
+    const request = createClient(fetch).chat.completions.create(params);
+    return { request, fetch };
+  }
+
+  it("shares the traced completion between await and withResponse()", async () => {
+    const response = Response.json(
+      {
+        id: "chatcmpl-test",
+        model: "gpt-test",
+        choices: [{ message: { role: "assistant", content: "Hello" } }],
+      },
+      { headers: { "x-request-id": "req_test" } },
+    );
+    const { request, fetch } = createRequest(response);
+    const [result, data] = await Promise.all([request.withResponse(), request]);
+    expect(result.data).toBe(data);
+    expect(result.response).toBe(response);
+    expect(result.request_id).toBe("req_test");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(
+      (await exportedSpan()).attributes[
+        LangfuseOtelSpanAttributes.OBSERVATION_OUTPUT
+      ],
+    ).toContain("Hello");
+  });
+
+  it("leaves the body readable for asResponse()", async () => {
+    const response = Response.json({ message: "raw" });
+    const { request } = createRequest(response);
+    const raw = await request.asResponse();
+    expect(raw).toBe(response);
+    expect(raw.bodyUsed).toBe(false);
+    expect(await raw.json()).toEqual({ message: "raw" });
+    await exportedSpan();
+  });
+
+  it("propagates parse errors from withResponse() and ends one generation", async () => {
+    const { request } = createRequest(
+      new Response("{", { headers: { "content-type": "application/json" } }),
+    );
+    await expect(request.withResponse()).rejects.toThrow();
+    expect(
+      (await exportedSpan()).attributes[
+        LangfuseOtelSpanAttributes.OBSERVATION_LEVEL
+      ],
+    ).toBe("ERROR");
+  });
+
+  it("traces streamed completions returned by withResponse()", async () => {
+    const chunk = { choices: [{ index: 0, delta: { content: "Hi" } }] };
+    const response = new Response(
+      `data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`,
+      { headers: { "content-type": "text/event-stream" } },
+    );
+    const client = createClient(async () => response);
+    const { data } = await client.chat.completions
+      .create({
+        ...params,
+        stream: true,
+      })
+      .withResponse();
+    expect(testEnv.mockExporter.exportedSpans).toHaveLength(0);
+    const chunks = [];
+    for await (const item of data) chunks.push(item);
+    expect(chunks).toEqual([chunk]);
+    expect(
+      (await exportedSpan()).attributes[
+        LangfuseOtelSpanAttributes.OBSERVATION_OUTPUT
+      ],
+    ).toContain("Hi");
+  });
+
+  it("reports HTTP errors from asResponse() without parsing a completion", async () => {
+    const { request } = createRequest(
+      Response.json({ error: { message: "Invalid model" } }, { status: 400 }),
+    );
+    await expect(request.asResponse()).rejects.toMatchObject({ status: 400 });
+    expect(
+      (await exportedSpan()).attributes[
+        LangfuseOtelSpanAttributes.OBSERVATION_LEVEL
+      ],
+    ).toBe("ERROR");
+  });
+
+  it("ends an unconsumed request without reading the raw body", async () => {
+    const response = Response.json({ message: "raw" });
+    const { request } = createRequest(response);
+    await exportedSpan();
+    expect((await request.asResponse()).bodyUsed).toBe(false);
   });
 
   it("should return the response when response metadata exceeds the attribute limit", async () => {
