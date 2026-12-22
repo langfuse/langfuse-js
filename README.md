@@ -35,10 +35,15 @@ Modular mono repo for the Langfuse JS/TS client libraries.
 | [@langfuse/langchain](./packages/langchain)         | [![NPM](https://img.shields.io/npm/v/@langfuse/langchain.svg)](https://www.npmjs.com/package/@langfuse/langchain)         | Langfuse integration for LangChain                        | Universal JS |
 | [@langfuse/vercel-ai-sdk](./packages/vercel-ai-sdk) | [![NPM](https://img.shields.io/npm/v/@langfuse/vercel-ai-sdk.svg)](https://www.npmjs.com/package/@langfuse/vercel-ai-sdk) | Langfuse integration for AI SDK v7                        | Universal JS |
 
+## AI Gateway
+
+The [Langfuse AI Gateway](https://langfuse.com/docs/gateway/overview) is a separate part of Langfuse that holds your provider keys, enforces budgets, rate limits, and model access, and logs every call as a trace. You use it by pointing your existing provider SDK or coding agent at the gateway, see [Send your first request](https://langfuse.com/docs/gateway/get-started/first-request).
+
 ## Documentation
 
 - [Docs](https://langfuse.com/docs/observability/sdk/overview)
 - [Reference](https://js.reference.langfuse.com)
+- [AI Gateway](https://langfuse.com/docs/gateway/overview)
 - [LLM/agent-readable docs index](https://langfuse.com/llms.txt)
 
 ## Development
