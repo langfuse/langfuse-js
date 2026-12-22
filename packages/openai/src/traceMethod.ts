@@ -4,6 +4,7 @@ import {
   propagateAttributes,
 } from "@langfuse/tracing";
 import type OpenAI from "openai";
+import type { APIPromise } from "openai";
 
 import {
   getToolCallOutput,
@@ -104,71 +105,105 @@ const wrapMethod = <T extends GenericMethod>(
           return wrapAsyncIterable(res, generation);
         }
 
-        if (res instanceof Promise) {
-          const wrappedPromise = res
-            .then((result) => {
-              if (isAsyncIterable(result)) {
-                return wrapAsyncIterable(result, generation);
-              }
-
-              const output = parseCompletionOutput(result);
-              const usageDetails = parseUsageDetailsFromResponse(result);
-              const {
-                model: modelFromResponse,
-                modelParameters: modelParametersFromResponse,
-                metadata: metadataFromResponse,
-              } = parseModelDataFromResponse(result);
-
-              generation
-                .update({
-                  output,
-                  usageDetails,
-                  model: modelFromResponse,
-                  modelParameters: modelParametersFromResponse,
-                  metadata: metadataFromResponse,
-                })
-                .end();
-
-              return result;
-            })
-            .catch((err) => {
-              generation
-                .update({
-                  statusMessage: String(err),
-                  level: "ERROR",
-                  costDetails: {
-                    input: 0,
-                    output: 0,
-                    total: 0,
-                  },
-                })
-                .end();
-
-              throw err;
-            });
-
-          return wrappedPromise;
-        }
-
-        return res;
+        return res instanceof Promise ? tracePromise(res, generation) : res;
       } catch (error) {
-        generation
-          .update({
-            statusMessage: String(error),
-            level: "ERROR",
-            costDetails: {
-              input: 0,
-              output: 0,
-              total: 0,
-            },
-          })
-          .end();
-
+        recordError(generation, error);
         throw error;
       }
     },
   );
 };
+
+function recordError(generation: LangfuseGeneration, error: unknown): void {
+  generation
+    .update({
+      statusMessage: String(error),
+      level: "ERROR",
+      costDetails: { input: 0, output: 0, total: 0 },
+    })
+    .end();
+}
+
+function traceResult(result: unknown, generation: LangfuseGeneration): unknown {
+  if (isAsyncIterable(result)) {
+    return wrapAsyncIterable(result, generation);
+  }
+
+  const { model, modelParameters, metadata } =
+    parseModelDataFromResponse(result);
+  generation
+    .update({
+      output: parseCompletionOutput(result),
+      usageDetails: parseUsageDetailsFromResponse(result),
+      model,
+      modelParameters,
+      metadata,
+    })
+    .end();
+  return result;
+}
+
+function isAPIPromise(value: Promise<unknown>): value is APIPromise<unknown> {
+  return (
+    "asResponse" in value &&
+    typeof value.asResponse === "function" &&
+    "withResponse" in value &&
+    typeof value.withResponse === "function"
+  );
+}
+
+function tracePromise(
+  source: Promise<unknown>,
+  generation: LangfuseGeneration,
+) {
+  const onError = (error: unknown): never => {
+    recordError(generation, error);
+    throw error;
+  };
+  if (!isAPIPromise(source)) {
+    return source
+      .then((result) => traceResult(result, generation))
+      .catch(onError);
+  }
+
+  // Only an explicit asResponse() opts out of parsing. An await may come much later.
+  let raw: Promise<Response> | undefined;
+  let parsed: ReturnType<typeof source.withResponse> | undefined;
+  const withResponse = () => {
+    if (raw) return source.withResponse();
+    return (parsed ??= source
+      .withResponse()
+      .then((result) => ({
+        ...result,
+        data: traceResult(result.data, generation),
+      }))
+      .catch(onError));
+  };
+  const asResponse = () => {
+    if (parsed) return source.asResponse();
+    return (raw ??= source.asResponse().then((response) => {
+      generation.end();
+      return response;
+    }, onError));
+  };
+
+  return new Proxy(source, {
+    get(target, key) {
+      if (key === "asResponse") return asResponse;
+      if (key === "withResponse") return withResponse;
+      if (key === "then" || key === "catch" || key === "finally") {
+        return (...args: unknown[]) => {
+          const promise = withResponse().then(({ data }) => data);
+          return Reflect.apply(promise[key], promise, args);
+        };
+      }
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" && key !== "constructor"
+        ? value.bind(target)
+        : value;
+    },
+  });
+}
 
 /**
  * Wraps an async iterable (streaming response) with Langfuse tracing.
