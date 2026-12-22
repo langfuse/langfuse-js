@@ -316,9 +316,14 @@ export class LangfuseSpanProcessor implements SpanProcessor {
         "The compression option is ignored because a custom exporter was provided. Configure compression on the exporter instead.",
       );
     }
-    const flushAt = params?.flushAt ?? getEnv("LANGFUSE_FLUSH_AT");
-    const flushIntervalSeconds =
-      params?.flushInterval ?? getEnv("LANGFUSE_FLUSH_INTERVAL");
+    const flushAt = resolvePositiveNumber(
+      params?.flushAt ?? getEnv("LANGFUSE_FLUSH_AT"),
+      "flushAt / LANGFUSE_FLUSH_AT",
+    );
+    const flushIntervalSeconds = resolvePositiveNumber(
+      params?.flushInterval ?? getEnv("LANGFUSE_FLUSH_INTERVAL"),
+      "flushInterval / LANGFUSE_FLUSH_INTERVAL",
+    );
 
     const authHeaderValue = base64Encode(`${publicKey}:${secretKey}`);
     const timeoutSeconds =
@@ -365,10 +370,11 @@ export class LangfuseSpanProcessor implements SpanProcessor {
       params?.exportMode === "immediate"
         ? new SimpleSpanProcessor(exporter)
         : new BatchSpanProcessor(exporter, {
-            maxExportBatchSize: flushAt ? Number(flushAt) : undefined,
-            scheduledDelayMillis: flushIntervalSeconds
-              ? Number(flushIntervalSeconds) * 1_000
-              : undefined,
+            maxExportBatchSize: flushAt,
+            scheduledDelayMillis:
+              flushIntervalSeconds !== undefined
+                ? flushIntervalSeconds * 1_000
+                : undefined,
           });
 
     this.publicKey = publicKey;
@@ -725,6 +731,24 @@ export class LangfuseSpanProcessor implements SpanProcessor {
       return "<fully masked due to failed mask function>";
     }
   }
+}
+
+// A batch size of 0 or NaN makes the BatchSpanProcessor stop exporting (or
+// loop forever on flush), so anything but a positive number is ignored.
+function resolvePositiveNumber(
+  value: number | string | undefined,
+  setting: string,
+): number | undefined {
+  if (value === undefined || value === "") return undefined;
+
+  const parsed = Number(value);
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+
+  getGlobalLogger().warn(
+    `Invalid ${setting} value "${value}". Expected a positive number. Using the default.`,
+  );
+
+  return undefined;
 }
 
 function resolveCompression(
