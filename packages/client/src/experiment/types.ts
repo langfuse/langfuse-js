@@ -279,7 +279,7 @@ export type ExperimentParams<
   runEvaluators?: RunEvaluator<Input, ExpectedOutput, Metadata>[];
 
   /**
-   * Maximum number of concurrent task executions (default: Infinity).
+   * Maximum number of concurrent task executions (default: 50). Must be at least 1.
    *
    * Controls parallelism to manage resource usage and API rate limits.
    * Set lower values for expensive operations or rate-limited services.

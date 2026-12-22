@@ -67,6 +67,30 @@ describe("ExperimentManager concurrency", () => {
     vi.restoreAllMocks();
   });
 
+  it.each([0, -1, 0.5, Number.NaN])(
+    "rejects a maximum concurrency that cannot start a worker (%s)",
+    async (maxConcurrency) => {
+      const langfuseClient = createLangfuseClientMock();
+      const task = vi.fn(async ({ input }: { input?: string }) => input);
+      const runEvaluator = vi.fn(async () => ({ name: "checked", value: 1 }));
+
+      await expect(
+        createManager(langfuseClient).run({
+          name: "invalid-concurrency",
+          data: [{ input: "a" }],
+          maxConcurrency,
+          task,
+          runEvaluators: [runEvaluator],
+        }),
+      ).rejects.toThrow("`maxConcurrency` must be at least 1.");
+
+      expect(task).not.toHaveBeenCalled();
+      expect(runEvaluator).not.toHaveBeenCalled();
+      expect(langfuseClient.score.create).not.toHaveBeenCalled();
+      expect(langfuseClient.score.flush).not.toHaveBeenCalled();
+    },
+  );
+
   it("starts the next item as soon as any in-flight item settles", async () => {
     vi.spyOn(getGlobalLogger(), "warn").mockImplementation(() => {});
 
