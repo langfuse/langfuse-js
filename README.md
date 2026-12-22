@@ -35,10 +35,39 @@ Modular mono repo for the Langfuse JS/TS client libraries.
 | [@langfuse/langchain](./packages/langchain)         | [![NPM](https://img.shields.io/npm/v/@langfuse/langchain.svg)](https://www.npmjs.com/package/@langfuse/langchain)         | Langfuse integration for LangChain                        | Universal JS |
 | [@langfuse/vercel-ai-sdk](./packages/vercel-ai-sdk) | [![NPM](https://img.shields.io/npm/v/@langfuse/vercel-ai-sdk.svg)](https://www.npmjs.com/package/@langfuse/vercel-ai-sdk) | Langfuse integration for AI SDK v7                        | Universal JS |
 
+## AI Gateway
+
+Langfuse also includes the [AI Gateway](https://langfuse.com/docs/gateway/overview): one endpoint for model calls to OpenAI, Anthropic, Amazon Bedrock, and other providers. It needs no Langfuse SDK. Point your existing provider SDK or coding agent at the gateway and each call is logged as a Langfuse trace.
+
+- **Provider keys stay in the gateway.** Clients only hold a gateway key, see [keys and connections](https://langfuse.com/docs/gateway/concepts#credential-types).
+- **Cap spend** with [budgets](https://langfuse.com/docs/gateway/features/budgets) per key, user, group, or organization, and cap requests per minute with [rate limits](https://langfuse.com/docs/gateway/features/models#rate-limits).
+- **Control model access** with [model access policies](https://langfuse.com/docs/gateway/features/models#model-access-policies) and [guardrails](https://langfuse.com/docs/gateway/features/guardrails).
+- **Fallbacks and load balancing** across models and providers with [virtual models](https://langfuse.com/docs/gateway/features/virtual-models).
+
+```ts
+// env: LANGFUSE_GATEWAY_KEY, LANGFUSE_GATEWAY_HOST (for example https://gateway.cloud.langfuse.com)
+
+import OpenAI from "openai";
+
+const client = new OpenAI({
+  baseURL: `${process.env.LANGFUSE_GATEWAY_HOST}/openai/v1`,
+  apiKey: process.env.LANGFUSE_GATEWAY_KEY,
+});
+
+const response = await client.responses.create({
+  model: "<model-id>",
+  input: "Say hello",
+});
+console.log(response.output_text);
+```
+
+See [Send your first request](https://langfuse.com/docs/gateway/get-started/first-request) for other clients and regional gateway hosts.
+
 ## Documentation
 
 - [Docs](https://langfuse.com/docs/observability/sdk/overview)
 - [Reference](https://js.reference.langfuse.com)
+- [AI Gateway](https://langfuse.com/docs/gateway/overview)
 - [LLM/agent-readable docs index](https://langfuse.com/llms.txt)
 
 ## Development
