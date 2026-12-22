@@ -94,7 +94,10 @@ abstract class BasePromptClient {
   protected _transformToLangchainVariables(content: string): string {
     const jsonEscapedContent = this.escapeJsonForLangchain(content);
 
-    return jsonEscapedContent.replace(/\{\{(\w+)\}\}/g, "{$1}");
+    // Langfuse accepts variable names starting with a Unicode letter, and
+    // `compile()` fills them. JavaScript's `\w` is ASCII-only even with `u`,
+    // so use a Unicode-aware class here to keep both entry points in sync.
+    return jsonEscapedContent.replace(/\{\{([\p{L}\p{N}_]+)\}\}/gu, "{$1}");
   }
 
   /**
