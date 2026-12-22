@@ -62,22 +62,25 @@ export const parseInputArgs = (
 };
 
 export const parseCompletionOutput = (res: unknown): unknown => {
+  const output =
+    res &&
+    typeof res === "object" &&
+    "output" in res &&
+    Array.isArray(res.output)
+      ? res.output
+      : undefined;
+
+  // The SDK's output_text convenience field omits function calls.
   if (
     res instanceof Object &&
     "output_text" in res &&
-    res["output_text"] !== ""
+    res["output_text"] !== "" &&
+    !output?.some((item) => item?.type === "function_call")
   ) {
     return res["output_text"] as string;
   }
 
-  if (
-    typeof res === "object" &&
-    res &&
-    "output" in res &&
-    Array.isArray(res["output"])
-  ) {
-    const output = res["output"];
-
+  if (output) {
     if (output.length > 1) {
       return output;
     }
