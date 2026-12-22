@@ -77,6 +77,8 @@ export class CallbackHandler extends BaseCallbackHandler {
   private completionStartTimes: Record<string, Date> = {};
   private promptToParentRunMap;
   private runMap: Map<string, TrackedObservation> = new Map();
+  private agentActions = new WeakMap<TrackedObservation, LangfuseSpan>();
+  private standaloneAgentActions = new WeakSet<TrackedObservation>();
   // Child runs start in later callbacks, outside the root's propagation context
   private traceAttributesMap: Map<string, PropagateAttributesParams> =
     new Map();
@@ -221,14 +223,43 @@ export class CallbackHandler extends BaseCallbackHandler {
   ): Promise<void> {
     try {
       this.logger.debug(`Agent action ${action.tool} with ID: ${runId}`);
-      this.startAndRegisterOtelSpan({
-        runId,
-        parentRunId,
-        runName: action.tool,
-        attributes: {
-          input: action,
-        },
-      });
+      const parent = this.runMap.get(runId);
+      if (parent && !this.standaloneAgentActions.has(parent)) {
+        // LangChain dispatches agent callbacks with the chain's own run ID.
+        // Keep the chain in runMap so tool callbacks still find their parent.
+        this.endAgentAction(parent);
+        const agentSpan = propagateAttributes(
+          this.traceAttributesMap.get(runId) ?? {},
+          () =>
+            startActiveObservation(
+              action.tool,
+              (span) =>
+                span.update({
+                  input: action,
+                  version: this.version,
+                  metadata: this.joinTagsAndMetaData(),
+                }),
+              {
+                parentSpanContext: parent.otelSpan.spanContext(),
+                endOnExit: false,
+              },
+            ),
+        );
+        this.agentActions.set(parent, agentSpan);
+        return;
+      }
+
+      if (parent) {
+        this.handleOtelSpanEnd({ runId });
+      }
+      this.standaloneAgentActions.add(
+        this.startAndRegisterOtelSpan({
+          runId,
+          parentRunId,
+          runName: action.tool,
+          attributes: { input: action },
+        }),
+      );
     } catch (e) {
       this.logger.debug(e instanceof Error ? e.message : String(e));
     }
@@ -243,10 +274,14 @@ export class CallbackHandler extends BaseCallbackHandler {
     try {
       this.logger.debug(`Agent finish with ID: ${runId}`);
 
-      this.handleOtelSpanEnd({
-        runId,
-        attributes: { output: action },
-      });
+      const parent = this.runMap.get(runId);
+      if (!parent) return;
+
+      if (this.standaloneAgentActions.has(parent)) {
+        this.handleOtelSpanEnd({ runId, attributes: { output: action } });
+      } else {
+        this.endAgentAction(parent, { output: action });
+      }
     } catch (e) {
       this.logger.debug(e instanceof Error ? e.message : String(e));
     }
@@ -835,6 +870,26 @@ export class CallbackHandler extends BaseCallbackHandler {
     return observation;
   }
 
+  private endAgentAction(
+    parent: TrackedObservation,
+    attributes?: LangfuseSpanAttributes,
+  ): void {
+    const action = this.agentActions.get(parent);
+    if (!action) return;
+
+    this.agentActions.delete(parent);
+    try {
+      try {
+        if (attributes) action.update(attributes);
+      } finally {
+        action.end();
+      }
+    } catch (e) {
+      // An auxiliary action must not interrupt its parent chain's cleanup.
+      this.logger.debug(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   private handleOtelSpanEnd(params: {
     runId: string;
     attributes?: LangfuseSpanAttributes;
@@ -859,6 +914,7 @@ export class CallbackHandler extends BaseCallbackHandler {
       return;
     }
 
+    this.endAgentAction(span);
     span.update(attributes).end();
 
     this.last_trace_id = span.traceId;
