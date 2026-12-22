@@ -9,8 +9,11 @@ import {
   LangfuseOtelSpanAttributes,
   LANGFUSE_SDK_EXPERIMENT_ENVIRONMENT,
 } from "@langfuse/core";
-import { startActiveObservation } from "@langfuse/tracing";
-import { ProxyTracerProvider, trace } from "@opentelemetry/api";
+import {
+  getLangfuseTracerProvider,
+  startActiveObservation,
+} from "@langfuse/tracing";
+import { ProxyTracerProvider } from "@opentelemetry/api";
 
 import { LangfuseClient } from "../LangfuseClient.js";
 
@@ -847,7 +850,9 @@ export class ExperimentManager {
   }
 
   private isOtelRegistered(): boolean {
-    let tracerProvider = trace.getTracerProvider();
+    // Items are traced through the Langfuse tracer provider, which is the
+    // isolated one when `setLangfuseTracerProvider` was called.
+    let tracerProvider = getLangfuseTracerProvider();
 
     if (tracerProvider instanceof ProxyTracerProvider) {
       tracerProvider = tracerProvider.getDelegate();
