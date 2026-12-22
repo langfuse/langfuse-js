@@ -12,6 +12,7 @@ const PROMPT_SPAN_TYPES = new Set<OpenTelemetrySpanType>([
   "languageModel",
   "embedding",
   "reranking",
+  "experimental_extraction",
 ]);
 
 export function createLangfuseObservationAttributes(params: {

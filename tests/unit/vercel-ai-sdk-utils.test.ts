@@ -57,4 +57,26 @@ describe("vercel-ai-sdk createLangfuseObservationAttributes", () => {
       debug.mockRestore();
     }
   });
+
+  it("should link langfusePrompt on extraction-model calls but not on the extract operation", () => {
+    const runtimeContext = {
+      langfusePrompt: { name: "extract-invoice", version: 2 },
+    };
+
+    expect(
+      createLangfuseObservationAttributes({
+        spanType: "experimental_extraction",
+        runtimeContext,
+      }),
+    ).toStrictEqual({
+      [LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME]: "extract-invoice",
+      [LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION]: 2,
+    });
+    expect(
+      createLangfuseObservationAttributes({
+        spanType: "operation",
+        runtimeContext,
+      }),
+    ).toStrictEqual({});
+  });
 });
