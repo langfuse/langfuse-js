@@ -361,7 +361,7 @@ export class Models {
     request: LangfuseAPI.GetModelsRequest = {},
     requestOptions?: Models.RequestOptions,
   ): Promise<core.WithRawResponse<LangfuseAPI.PaginatedModels>> {
-    const { page, limit } = request;
+    const { page, limit, scope } = request;
     const _queryParams: Record<
       string,
       string | string[] | object | object[] | null
@@ -372,6 +372,10 @@ export class Models {
 
     if (limit != null) {
       _queryParams["limit"] = limit.toString();
+    }
+
+    if (scope != null) {
+      _queryParams["scope"] = scope;
     }
 
     let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
