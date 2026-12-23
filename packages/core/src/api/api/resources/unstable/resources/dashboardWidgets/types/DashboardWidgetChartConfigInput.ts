@@ -14,4 +14,6 @@ export interface DashboardWidgetChartConfigInput {
   show_value_labels?: boolean;
   bins?: number;
   defaultSort?: LangfuseAPI.unstable.DashboardWidgetDefaultSort;
+  thresholds?: LangfuseAPI.unstable.DashboardWidgetChartThreshold[];
+  yScale?: LangfuseAPI.unstable.DashboardWidgetYScale;
 }

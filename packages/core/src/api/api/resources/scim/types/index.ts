@@ -14,7 +14,6 @@ export * from "./ScimUser.js";
 export * from "./UserMeta.js";
 export * from "./ScimName.js";
 export * from "./ScimEmail.js";
-export * from "./ScimUserSummary.js";
 export * from "./ScimPatchRequest.js";
 export * from "./ScimPatchOperation.js";
 export * from "./ScimGroupRequest.js";

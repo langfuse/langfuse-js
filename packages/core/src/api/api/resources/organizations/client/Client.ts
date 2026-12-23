@@ -63,7 +63,7 @@ export class Organizations {
   /**
    * Get all memberships for the organization associated with the API key (requires organization-scoped API key)
    *
-   * @param {Record<string, never>} request - Takes no fields yet. Reserves the position for query parameters that later API versions may add, so `requestOptions` never moves.
+   * @param {LangfuseAPI.GetOrganizationMembershipsRequest} request
    * @param {Organizations.RequestOptions} requestOptions - Request-specific configuration.
    *
    * @throws {@link LangfuseAPI.Error}
@@ -76,17 +76,27 @@ export class Organizations {
    *     await client.organizations.getOrganizationMemberships()
    */
   public getOrganizationMemberships(
-    request: Record<string, never> = {},
+    request: LangfuseAPI.GetOrganizationMembershipsRequest = {},
     requestOptions?: Organizations.RequestOptions,
   ): core.HttpResponsePromise<LangfuseAPI.MembershipsResponse> {
     return core.HttpResponsePromise.fromPromise(
-      this.__getOrganizationMemberships(requestOptions),
+      this.__getOrganizationMemberships(request, requestOptions),
     );
   }
 
   private async __getOrganizationMemberships(
+    request: LangfuseAPI.GetOrganizationMembershipsRequest = {},
     requestOptions?: Organizations.RequestOptions,
   ): Promise<core.WithRawResponse<LangfuseAPI.MembershipsResponse>> {
+    const { email } = request;
+    const _queryParams: Record<
+      string,
+      string | string[] | object | object[] | null
+    > = {};
+    if (email != null) {
+      _queryParams["email"] = email;
+    }
+
     let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
       this._options?.headers,
       mergeOnlyDefinedHeaders({
@@ -110,7 +120,7 @@ export class Organizations {
       ),
       method: "GET",
       headers: _headers,
-      queryParameters: requestOptions?.queryParams,
+      queryParameters: { ..._queryParams, ...requestOptions?.queryParams },
       timeoutMs:
         requestOptions?.timeoutInSeconds != null
           ? requestOptions.timeoutInSeconds * 1000

@@ -5,25 +5,33 @@
 import * as LangfuseAPI from "../../../index.js";
 
 /**
- * Live evaluation rule for incoming observations.
+ * Live evaluation rule for incoming observations or traces.
  *
- * A rule determines which evaluators should be used, which observations should trigger scoring, how often scoring should run, and which observation fields should populate prompt variables.
+ * A rule determines which evaluators should be used, which observations or traces should trigger scoring, how often scoring should run, and which fields should populate prompt variables.
  */
 export interface EvaluationRule {
   /** Stable evaluation-rule identifier. */
   id: string;
   /** Human-readable rule name. This is independent from evaluator names and does not need to be unique. */
   name: string;
+  /**
+   * What the rule evaluates. One of:
+   * - `observation`: each matching observation, including experiment observations.
+   * - `trace`: the messages of each matching trace, read through the `threads` mapping source.
+   * - `legacy_trace`: a legacy trace rule. Read-only apart from deactivation and deletion.
+   * - `legacy_dataset`: a legacy dataset rule. Read-only apart from deactivation and deletion.
+   */
+  target?: string;
   /** User who created this rule, or `null` when no user can be resolved. */
   createdBy: LangfuseAPI.Creator | null;
   /** Whether live execution is enabled for this rule. */
   enabled: boolean;
   /**
-   * Fraction of matching observations that should be evaluated.
+   * Fraction of matching observations, or traces for trace rules, that should be evaluated.
    *
    * Must be between `0` and `1`.
-   * - `1` evaluates every matching observation.
-   * - `0.25` evaluates approximately 25% of matching observations.
+   * - `1` evaluates every match.
+   * - `0.25` evaluates approximately 25% of matches.
    */
   sampling: number;
   /** List of stored filter conditions returned verbatim. Filters with a `key` use the keyed response shape; all others use the base shape. These response shapes are not broken down by internal filter type. An empty list matches every incoming object. */
