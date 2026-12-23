@@ -11,6 +11,12 @@ import * as LangfuseAPI from "../../../../../index.js";
  * `row_limit` applies to total-value charts and pivot tables.
  * `bins` applies to histograms.
  * `defaultSort` applies to pivot tables.
+ * `thresholds` applies to number tiles. Each entry is a chart threshold:
+ * a raw metric value, an operator, a Tailwind palette colour, and an
+ * optional label. A strict operator leaves an equal value in the less
+ * severe band. Missing measurements stay neutral.
+ * `yScale` applies to line, area, and vertical bar charts. Absent means
+ * linear. Log draws a symmetric log axis so wide ranges stay readable.
  */
 export interface DashboardWidgetChartConfig {
   type: LangfuseAPI.unstable.DashboardWidgetChartType;
@@ -18,4 +24,6 @@ export interface DashboardWidgetChartConfig {
   show_value_labels?: boolean;
   bins?: number;
   defaultSort?: LangfuseAPI.unstable.DashboardWidgetDefaultSort;
+  thresholds?: LangfuseAPI.unstable.DashboardWidgetChartThreshold[];
+  yScale?: LangfuseAPI.unstable.DashboardWidgetYScale;
 }
