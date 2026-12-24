@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { LangfusePromptCache } from "../../packages/client/src/prompt/promptCache.js";
 import type { LangfusePromptClient } from "../../packages/client/src/prompt/promptClients.js";
 
-function makeCachedPrompt(key: string): LangfusePromptClient {
-  return { name: key } as LangfusePromptClient;
+function makeCachedPrompt(name: string): LangfusePromptClient {
+  return { name } as LangfusePromptClient;
 }
 
 function seededCache(): {
@@ -22,9 +22,8 @@ function seededCache(): {
     cache.createKey({ name: "foobar", version: 2 }),
   ];
 
-  for (const key of [...fooKeys, ...foobarKeys]) {
-    cache.set(key, makeCachedPrompt(key));
-  }
+  for (const key of fooKeys) cache.set(key, makeCachedPrompt("foo"));
+  for (const key of foobarKeys) cache.set(key, makeCachedPrompt("foobar"));
 
   return { cache, fooKeys, foobarKeys };
 }
@@ -57,8 +56,9 @@ describe("LangfusePromptCache.invalidate", () => {
       cache.createKey({ name: "foo-other", label: "production" }),
       cache.createKey({ name: "foo-other", version: 3 }),
     ];
-    for (const key of [...fooKeys, ...hyphenatedKeys]) {
-      cache.set(key, makeCachedPrompt(key));
+    for (const key of fooKeys) cache.set(key, makeCachedPrompt("foo"));
+    for (const key of hyphenatedKeys) {
+      cache.set(key, makeCachedPrompt("foo-other"));
     }
 
     cache.invalidate("foo");
@@ -70,6 +70,31 @@ describe("LangfusePromptCache.invalidate", () => {
       expect(valueAt(cache, key), `${key} should survive`).not.toBeNull();
     }
   });
+
+  it.each(["foo-label:other", "foo-version:other"])(
+    "preserves %s when invalidating foo",
+    (name) => {
+      const cache = new LangfusePromptCache();
+      const fooKeys = [
+        cache.createKey({ name: "foo", label: "production" }),
+        cache.createKey({ name: "foo", version: 1 }),
+      ];
+      const otherKeys = [
+        cache.createKey({ name, label: "production" }),
+        cache.createKey({ name, version: 2 }),
+      ];
+      for (const key of fooKeys) cache.set(key, makeCachedPrompt("foo"));
+      for (const key of otherKeys) cache.set(key, makeCachedPrompt(name));
+
+      cache.invalidate("foo");
+
+      for (const key of fooKeys) expect(valueAt(cache, key)).toBeNull();
+      for (const key of otherKeys) expect(valueAt(cache, key)).not.toBeNull();
+
+      cache.invalidate(name);
+      for (const key of otherKeys) expect(valueAt(cache, key)).toBeNull();
+    },
+  );
 
   it("still invalidates every cached version of the exact name (control)", () => {
     const { cache, fooKeys, foobarKeys } = seededCache();
