@@ -34,17 +34,22 @@ function setup() {
   return { manager, name, old, delayed, release, get, update, promote };
 }
 
-it("keeps the promoted prompt when an earlier read finishes last", async () => {
-  const { manager, name, delayed, release, get, promote } = setup();
-  get.mockReturnValueOnce(delayed);
-  const pending = manager.get(name);
-  await promote();
-  expect((await manager.get(name)).version).toBe(2);
-  release();
-  expect((await pending).version).toBe(1);
-  expect((await manager.get(name)).version).toBe(2);
-  expect(get).toHaveBeenCalledTimes(2);
-});
+it.each([true, false])(
+  "keeps the promoted prompt after a late read (cache refilled: %s)",
+  async (refillCache) => {
+    const { manager, name, delayed, release, get, promote } = setup();
+    get.mockReturnValueOnce(delayed);
+    const pending = manager.get(name);
+    await promote();
+    if (refillCache) {
+      expect((await manager.get(name)).version).toBe(2);
+    }
+    release();
+    expect((await pending).version).toBe(1);
+    expect((await manager.get(name)).version).toBe(2);
+    expect(get).toHaveBeenCalledTimes(2);
+  },
+);
 
 it("does not restore a deleted prompt from a late refresh", async () => {
   const { manager, name, old, delayed, release, get } = setup();
@@ -74,16 +79,21 @@ it("allows a pending read to populate cache after a failed update", async () => 
   expect(get).toHaveBeenCalledTimes(1);
 });
 
-it("keeps pending reads for other names cacheable", async () => {
-  const { manager, delayed, release, get, promote } = setup();
-  get.mockReturnValueOnce(delayed.then((data) => ({ ...data, name: "other" })));
-  const pending = manager.get("other");
-  await promote();
-  release();
-  await pending;
-  expect((await manager.get("other")).version).toBe(1);
-  expect(get).toHaveBeenCalledTimes(1);
-});
+it.each(["other", "support-other"])(
+  "keeps pending reads for another prompt (%s) cacheable",
+  async (otherName) => {
+    const { manager, delayed, release, get, promote } = setup();
+    get.mockReturnValueOnce(
+      delayed.then((data) => ({ ...data, name: otherName })),
+    );
+    const pending = manager.get(otherName);
+    await promote();
+    release();
+    await pending;
+    expect((await manager.get(otherName)).version).toBe(1);
+    expect(get).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("caches both concurrent reads for different labels", async () => {
   const { manager, name, delayed, release, get } = setup();
@@ -97,27 +107,96 @@ it("caches both concurrent reads for different labels", async () => {
   expect(get).toHaveBeenCalledTimes(2);
 });
 
-it("lets a new refresh run without an invalidated one clearing its marker", async () => {
+it.each(["resolve", "reject"] as const)(
+  "keeps the newer refresh registered when an invalidated refresh %ss",
+  async (settle) => {
+    const { manager, name, old, get, promote } = setup();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+    const invalidated = Promise.withResolvers<typeof old>();
+    vi.spyOn(manager.logger, "warn").mockImplementation(() => {});
+    vi.spyOn(manager.logger, "error").mockImplementation(() => {});
+    get.mockResolvedValueOnce(old).mockReturnValueOnce(invalidated.promise);
+    const read = () => manager.get(name, { cacheTtlSeconds: 1 });
+    await read();
+    clock.mockReturnValue(3000);
+    await read();
+    await promote();
+    expect((await read()).version).toBe(2);
+
+    clock.mockReturnValue(5000);
+    const next = Promise.withResolvers<typeof old>();
+    get.mockReturnValueOnce(next.promise);
+    expect((await read()).version).toBe(2);
+    expect(get).toHaveBeenCalledTimes(4);
+    if (settle === "resolve") {
+      invalidated.resolve(old);
+    } else {
+      invalidated.reject(new Error("refresh failed"));
+    }
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect((await read()).version).toBe(2);
+    expect(get).toHaveBeenCalledTimes(4);
+    next.resolve({ ...old, version: 3 });
+    await next.promise;
+    expect((await read()).version).toBe(3);
+  },
+);
+
+it("discards reads from every previous invalidation", async () => {
   const { manager, name, old, delayed, release, get, promote } = setup();
+  const intermediate = Promise.withResolvers<typeof old>();
+  get.mockReturnValueOnce(delayed).mockReturnValueOnce(intermediate.promise);
+  const first = manager.get(name);
+  await promote();
+  const second = manager.get(name);
+  await manager.delete(name, { version: 2 });
+  get.mockResolvedValueOnce({ ...old, version: 3 });
+  expect((await manager.get(name)).version).toBe(3);
+
+  intermediate.resolve({ ...old, version: 2 });
+  expect((await second).version).toBe(2);
+  release();
+  expect((await first).version).toBe(1);
+  expect((await manager.get(name)).version).toBe(3);
+  expect(get).toHaveBeenCalledTimes(3);
+});
+
+it.each([{ label: "staging" }, { version: 1 }])(
+  "does not restore invalidated cache entries for %o",
+  async (options) => {
+    const { manager, name, old, delayed, release, get, promote } = setup();
+    get.mockReturnValueOnce(
+      delayed.then((data) => ({ ...data, labels: ["production", "staging"] })),
+    );
+    const pending = manager.get(name, options);
+    await promote();
+    release();
+    expect((await pending).labels).toEqual(["production", "staging"]);
+    get.mockResolvedValueOnce({ ...old, labels: ["staging"] });
+    expect((await manager.get(name, options)).labels).toEqual(["staging"]);
+    expect(get).toHaveBeenCalledTimes(2);
+  },
+);
+
+it("retries a failed refresh while preserving stale data", async () => {
+  const { manager, name, old, get } = setup();
   const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
-  get.mockResolvedValueOnce(old).mockReturnValueOnce(delayed);
+  vi.spyOn(manager.logger, "warn").mockImplementation(() => {});
+  vi.spyOn(manager.logger, "error").mockImplementation(() => {});
+  const refresh = Promise.withResolvers<typeof old>();
+  get.mockResolvedValueOnce(old).mockReturnValueOnce(refresh.promise);
   const read = () => manager.get(name, { cacheTtlSeconds: 1 });
   await read();
   clock.mockReturnValue(3000);
-  await read();
-  await promote();
-  expect((await read()).version).toBe(2);
+  expect((await Promise.all([read(), read()])).map((p) => p.version)).toEqual([
+    1, 1,
+  ]);
+  expect(get).toHaveBeenCalledTimes(2);
 
-  clock.mockReturnValue(5000);
-  const next = Promise.withResolvers<typeof old>();
-  get.mockReturnValueOnce(next.promise);
-  expect((await read()).version).toBe(2);
-  expect(get).toHaveBeenCalledTimes(4);
-  release();
+  refresh.reject(new Error("refresh failed"));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect((await read()).version).toBe(1);
   await new Promise<void>((resolve) => setImmediate(resolve));
   expect((await read()).version).toBe(2);
-  expect(get).toHaveBeenCalledTimes(4);
-  next.resolve({ ...old, version: 3 });
-  await next.promise;
-  expect((await read()).version).toBe(3);
+  expect(get).toHaveBeenCalledTimes(3);
 });
