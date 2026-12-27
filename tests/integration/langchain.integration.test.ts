@@ -23,7 +23,10 @@ import type { ChatGeneration } from "@langchain/core/outputs";
 import { RunnableLambda } from "@langchain/core/runnables";
 import { FakeStreamingChatModel } from "@langchain/core/utils/testing";
 import { CallbackHandler } from "@langfuse/langchain";
-import { LangfuseOtelSpanAttributes } from "@langfuse/tracing";
+import {
+  LangfuseOtelSpanAttributes,
+  propagateAttributes,
+} from "@langfuse/tracing";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace-base";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -556,5 +559,217 @@ describe("LangChain callback handler integration tests", () => {
         ] as string,
       ),
     ).toEqual({ input: 10, output: 5, total: 15 });
+  });
+
+  it("should set trace attributes when the root run is a chat model invoked directly", async () => {
+    const handler = new CallbackHandler({
+      sessionId: "sess-chat",
+      userId: "user-chat",
+      tags: ["handler-tag", "shared-tag"],
+      traceMetadata: { team: "sdk" },
+      version: "1.2.3",
+    });
+    const model = new FakeStreamingChatModel({
+      responses: [new AIMessage("Hello!")],
+    });
+
+    await model.invoke([new HumanMessage("Hi")], {
+      callbacks: [handler],
+      tags: ["run-tag", "shared-tag"],
+    });
+
+    await waitForSpanExport(testEnv.mockExporter, 1);
+
+    const span = assertions.expectSpanWithName("FakeStreamingChatModel");
+    expect(span.attributes[LangfuseOtelSpanAttributes.TRACE_SESSION_ID]).toBe(
+      "sess-chat",
+    );
+    expect(span.attributes[LangfuseOtelSpanAttributes.TRACE_USER_ID]).toBe(
+      "user-chat",
+    );
+    expect(span.attributes[LangfuseOtelSpanAttributes.TRACE_TAGS]).toEqual([
+      "run-tag",
+      "shared-tag",
+      "handler-tag",
+    ]);
+    expect(
+      span.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.team`],
+    ).toBe('"sdk"');
+    expect(span.attributes[LangfuseOtelSpanAttributes.VERSION]).toBe("1.2.3");
+  });
+
+  it("should resolve langfuseSessionId and langfuseUserId metadata on a direct chat model root run", async () => {
+    const handler = new CallbackHandler({
+      sessionId: "fallback-session",
+      userId: "fallback-user",
+    });
+    const model = new FakeStreamingChatModel({
+      responses: [new AIMessage("Hello!")],
+    });
+
+    await model.invoke([new HumanMessage("Hi")], {
+      callbacks: [handler],
+      metadata: {
+        langfuseSessionId: "meta-session",
+        langfuseUserId: "meta-user",
+        customKey: "kept",
+      },
+    });
+
+    await waitForSpanExport(testEnv.mockExporter, 1);
+
+    const span = assertions.expectSpanWithName("FakeStreamingChatModel");
+    expect(span.attributes[LangfuseOtelSpanAttributes.TRACE_SESSION_ID]).toBe(
+      "meta-session",
+    );
+    expect(span.attributes[LangfuseOtelSpanAttributes.TRACE_USER_ID]).toBe(
+      "meta-user",
+    );
+    expect(
+      span.attributes[
+        `${LangfuseOtelSpanAttributes.OBSERVATION_METADATA}.customKey`
+      ],
+    ).toBe('"kept"');
+    expect(
+      span.attributes[
+        `${LangfuseOtelSpanAttributes.OBSERVATION_METADATA}.langfuseSessionId`
+      ],
+    ).toBeUndefined();
+    expect(
+      span.attributes[
+        `${LangfuseOtelSpanAttributes.OBSERVATION_METADATA}.langfuseUserId`
+      ],
+    ).toBeUndefined();
+  });
+
+  it("should set trace attributes when the root run is an LLM, tool, or retriever", async () => {
+    const handler = new CallbackHandler({
+      sessionId: "sess-non-chain",
+      userId: "user-non-chain",
+      tags: ["root-tag"],
+      traceMetadata: { origin: "direct" },
+      version: "2.0.0",
+    });
+
+    // Root LLM
+    await handler.handleLLMStart(
+      { id: ["OpenAI"] } as Serialized,
+      ["hello"],
+      "root-llm-run",
+      undefined,
+      { invocation_params: { model: "gpt-4.1-mini" } },
+    );
+    await handler.handleLLMEnd(
+      { generations: [[{ text: "world" }]] },
+      "root-llm-run",
+    );
+
+    // Root tool
+    const echoTool = new DynamicTool({
+      name: "echo-root",
+      description: "Echoes input",
+      func: async (input: string) => input,
+    });
+    await echoTool.invoke("ping", { callbacks: [handler] });
+
+    // Root retriever
+    await handler.handleRetrieverStart(
+      { id: ["VectorStoreRetriever"] } as Serialized,
+      "search query",
+      "root-retriever-run",
+    );
+    await handler.handleRetrieverEnd([], "root-retriever-run");
+
+    await waitForSpanExport(testEnv.mockExporter, 3);
+
+    for (const spanName of ["OpenAI", "echo-root", "VectorStoreRetriever"]) {
+      const span = assertions.expectSpanWithName(spanName);
+      expect(span.attributes[LangfuseOtelSpanAttributes.TRACE_SESSION_ID]).toBe(
+        "sess-non-chain",
+      );
+      expect(span.attributes[LangfuseOtelSpanAttributes.TRACE_USER_ID]).toBe(
+        "user-non-chain",
+      );
+      expect(span.attributes[LangfuseOtelSpanAttributes.TRACE_TAGS]).toEqual([
+        "root-tag",
+      ]);
+      expect(
+        span.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.origin`],
+      ).toBe('"direct"');
+      expect(span.attributes[LangfuseOtelSpanAttributes.VERSION]).toBe("2.0.0");
+    }
+  });
+
+  it("should propagate trace attributes from a non-chain root run to child observations", async () => {
+    const handler = new CallbackHandler({
+      sessionId: "sess-tool-parent",
+      userId: "user-tool-parent",
+      tags: ["parent-tag"],
+      traceMetadata: { scope: "nested" },
+    });
+
+    await handler.handleToolStart(
+      { id: ["ParentTool"] } as Serialized,
+      "tool input",
+      "tool-root-1",
+    );
+    await handler.handleLLMStart(
+      { id: ["ChildLLM"] } as Serialized,
+      ["child prompt"],
+      "llm-child-1",
+      "tool-root-1",
+      { invocation_params: { model: "gpt-4.1-mini" } },
+    );
+    await handler.handleLLMEnd(
+      { generations: [[{ text: "child response" }]] },
+      "llm-child-1",
+      "tool-root-1",
+    );
+    await handler.handleToolEnd("tool output", "tool-root-1");
+
+    await waitForSpanExport(testEnv.mockExporter, 2);
+
+    for (const spanName of ["ParentTool", "ChildLLM"]) {
+      const span = assertions.expectSpanWithName(spanName);
+      expect(span.attributes[LangfuseOtelSpanAttributes.TRACE_SESSION_ID]).toBe(
+        "sess-tool-parent",
+      );
+      expect(span.attributes[LangfuseOtelSpanAttributes.TRACE_USER_ID]).toBe(
+        "user-tool-parent",
+      );
+      expect(span.attributes[LangfuseOtelSpanAttributes.TRACE_TAGS]).toEqual([
+        "parent-tag",
+      ]);
+      expect(
+        span.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.scope`],
+      ).toBe('"nested"');
+    }
+  });
+
+  it("should preserve outer propagateAttributes when handler has no constructor options", async () => {
+    const model = new FakeStreamingChatModel({
+      responses: [new AIMessage("Hi!")],
+    });
+
+    await propagateAttributes(
+      { sessionId: "outer-sess", userId: "outer-user", tags: ["outer-tag"] },
+      () =>
+        model.invoke([new HumanMessage("Hello")], {
+          callbacks: [new CallbackHandler()],
+        }),
+    );
+
+    await waitForSpanExport(testEnv.mockExporter, 1);
+
+    const span = assertions.expectSpanWithName("FakeStreamingChatModel");
+    expect(span.attributes[LangfuseOtelSpanAttributes.TRACE_SESSION_ID]).toBe(
+      "outer-sess",
+    );
+    expect(span.attributes[LangfuseOtelSpanAttributes.TRACE_USER_ID]).toBe(
+      "outer-user",
+    );
+    expect(span.attributes[LangfuseOtelSpanAttributes.TRACE_TAGS]).toEqual([
+      "outer-tag",
+    ]);
   });
 });

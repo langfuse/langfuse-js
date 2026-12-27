@@ -171,34 +171,6 @@ export class CallbackHandler extends BaseCallbackHandler {
         finalInput = inputs["content"];
       }
 
-      // If there's no parent run, this is a top-level chain execution
-      // and we need to propagate trace attributes
-      if (!parentRunId) {
-        const traceTags = [...new Set([...(tags ?? []), ...this.tags])];
-
-        const traceUserId =
-          metadata &&
-          "langfuseUserId" in metadata &&
-          typeof metadata["langfuseUserId"] === "string"
-            ? metadata["langfuseUserId"]
-            : this.userId;
-
-        const traceSessionId =
-          metadata &&
-          "langfuseSessionId" in metadata &&
-          typeof metadata["langfuseSessionId"] === "string"
-            ? metadata["langfuseSessionId"]
-            : this.sessionId;
-
-        this.traceAttributesMap.set(runId, {
-          tags: traceTags,
-          userId: traceUserId,
-          sessionId: traceSessionId,
-          metadata: this.traceMetadata,
-          version: this.version,
-        });
-      }
-
       this.startAndRegisterOtelSpan({
         runName,
         parentRunId,
@@ -734,6 +706,35 @@ export class CallbackHandler extends BaseCallbackHandler {
     this.promptToParentRunMap.delete(runId);
   }
 
+  private resolveRootTraceAttributes(
+    tags?: string[],
+    metadata?: Record<string, unknown>,
+  ): PropagateAttributesParams {
+    const traceTags = [...new Set([...(tags ?? []), ...this.tags])];
+
+    const traceUserId =
+      metadata &&
+      "langfuseUserId" in metadata &&
+      typeof metadata["langfuseUserId"] === "string"
+        ? metadata["langfuseUserId"]
+        : this.userId;
+
+    const traceSessionId =
+      metadata &&
+      "langfuseSessionId" in metadata &&
+      typeof metadata["langfuseSessionId"] === "string"
+        ? metadata["langfuseSessionId"]
+        : this.sessionId;
+
+    return {
+      tags: traceTags,
+      userId: traceUserId,
+      sessionId: traceSessionId,
+      metadata: this.traceMetadata,
+      version: this.version,
+    };
+  }
+
   private startAndRegisterOtelSpan(params: {
     type?: "span";
     runName: string;
@@ -784,9 +785,11 @@ export class CallbackHandler extends BaseCallbackHandler {
       ? this.runMap.get(parentRunId)?.otelSpan.spanContext()
       : undefined;
 
-    const traceAttributes =
-      this.traceAttributesMap.get(runId) ??
-      (parentRunId ? this.traceAttributesMap.get(parentRunId) : undefined);
+    const traceAttributes = parentRunId
+      ? (this.traceAttributesMap.get(runId) ??
+        this.traceAttributesMap.get(parentRunId))
+      : (this.traceAttributesMap.get(runId) ??
+        this.resolveRootTraceAttributes(tags, metadata));
     if (traceAttributes) {
       this.traceAttributesMap.set(runId, traceAttributes);
     }
