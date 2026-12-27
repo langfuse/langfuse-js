@@ -57,6 +57,16 @@ describe("OpenAI integration", () => {
       arguments: '{"id":"123"}',
       status: "completed",
     };
+    const mcpCall = {
+      type: "mcp_call",
+      id: "mcp_1",
+      server_label: "catalog",
+      name: "lookup",
+      arguments: '{"id":"123"}',
+      output: '{"available":true}',
+    };
+
+    const emptyMcpResult = { ...mcpCall, output: "" };
 
     function clientWithResponse(response: Response) {
       return observeOpenAI(
@@ -77,6 +87,21 @@ describe("OpenAI integration", () => {
         name: "call then text",
         output: [call, message],
         expected: [call, message],
+      },
+      {
+        name: "MCP tool result and text",
+        output: [mcpCall, message],
+        expected: [mcpCall, message],
+      },
+      {
+        name: "text then an empty MCP tool result",
+        output: [message, emptyMcpResult],
+        expected: [message, emptyMcpResult],
+      },
+      {
+        name: "text with no MCP tool result",
+        output: [{ ...mcpCall, output: null }, message],
+        expected: "Checking.",
       },
     ])("records $name in the generation", async ({ output, expected }) => {
       const client = clientWithResponse(

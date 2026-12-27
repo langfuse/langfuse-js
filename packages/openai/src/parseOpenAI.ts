@@ -70,12 +70,16 @@ export const parseCompletionOutput = (res: unknown): unknown => {
       ? res.output
       : undefined;
 
-  // The SDK's output_text convenience field omits function calls.
+  // The SDK's output_text omits function calls and MCP tool results.
   if (
     res instanceof Object &&
     "output_text" in res &&
     res["output_text"] !== "" &&
-    !output?.some((item) => item?.type === "function_call")
+    !output?.some(
+      (item) =>
+        item?.type === "function_call" ||
+        (item?.type === "mcp_call" && typeof item.output === "string"),
+    )
   ) {
     return res["output_text"] as string;
   }
