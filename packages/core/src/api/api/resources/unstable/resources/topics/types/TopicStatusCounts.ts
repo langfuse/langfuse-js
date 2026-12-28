@@ -3,7 +3,7 @@
  */
 
 /**
- * Traces in the window by their current result for one facet.
+ * Traces in the window by their current result for one map and facet.
  */
 export interface TopicStatusCounts {
   assigned: number;

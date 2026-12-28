@@ -9,10 +9,28 @@ import * as LangfuseAPI from "../../../../../../index.js";
  *     {}
  */
 export interface GetTopicAssignmentsRequest {
-  /** Start of the window (trace start time, inclusive). Defaults to 7 days before `toTimestamp`. */
+  /** Start of the window (trace start time, inclusive). Defaults to 7 days before `toTimestamp` for live maps, or the snapshot's fixed window. */
   fromTimestamp?: string;
-  /** End of the window (trace start time, exclusive). Defaults to now. */
+  /** End of the window (trace start time, exclusive). Defaults to now for live maps, or the snapshot's fixed window. */
   toTimestamp?: string;
+  /** Scope to a specific topic map (`live_<id>` or `snapshot_<id>`). */
+  mapId?: string;
+  /** Scope by map name (case-insensitive). Searches both live maps and snapshots. */
+  mapName?: string;
+  /** Scope by map kind (`live` or `snapshot`). */
+  mapKind?: LangfuseAPI.unstable.TopicMapKind;
+  /** Filter to a specific facet id. */
+  facetId?: string;
+  /** Filter by facet name (case-insensitive). */
+  facetName?: string;
+  /** Filter to a specific topic stable id. */
+  topicStableId?: string;
+  /** Filter by topic name (case-insensitive). */
+  topicName?: string;
+  /** Filter to a specific trace id. */
+  traceId?: string;
+  /** Filter by assignment status (`assigned` or `outlier`). */
+  status?: string;
   /** JSON array of filter conditions, for example `[{"type":"stringOptions","column":"topicName","operator":"any of","value":["Refunds"]}]`. */
   filter?: string;
   /** Defaults to `timestamp.desc`. */

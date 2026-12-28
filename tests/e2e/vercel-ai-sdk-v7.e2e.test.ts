@@ -529,7 +529,7 @@ describe("Vercel AI SDK v7 integration E2E tests", () => {
       functionId: "test-vercel-v7-file-attachment",
       run: () =>
         generateText({
-          model: openai("gpt-5-nano"),
+          model: openai("gpt-6-luna"),
           messages: [
             {
               role: "user",
@@ -545,7 +545,9 @@ describe("Vercel AI SDK v7 integration E2E tests", () => {
           ],
           providerOptions: {
             openai: {
-              reasoningEffort: "minimal",
+              // @ai-sdk/openai does not detect gpt-6 models as reasoning models.
+              forceReasoning: true,
+              reasoningEffort: "none",
             },
           },
           telemetry: telemetry("test-vercel-v7-file-attachment"),
@@ -584,7 +586,7 @@ describe("Vercel AI SDK v7 integration E2E tests", () => {
       functionId: "test-vercel-v7-image",
       run: () =>
         generateText({
-          model: openai("gpt-5-nano"),
+          model: openai("gpt-6-luna"),
           messages: [
             {
               role: "user",
@@ -596,7 +598,9 @@ describe("Vercel AI SDK v7 integration E2E tests", () => {
           ],
           providerOptions: {
             openai: {
-              reasoningEffort: "minimal",
+              // @ai-sdk/openai does not detect gpt-6 models as reasoning models.
+              forceReasoning: true,
+              reasoningEffort: "none",
             },
           },
           telemetry: telemetry("test-vercel-v7-image"),

@@ -5,6 +5,7 @@
 import * as LangfuseAPI from "../../../../../index.js";
 
 export interface TopicSummaryList {
+  /** Window the query read. */
   window: LangfuseAPI.unstable.TopicWindow;
   data: LangfuseAPI.unstable.TopicSummary[];
   meta: LangfuseAPI.unstable.TopicResultListMeta;

@@ -4,16 +4,14 @@
 
 import * as LangfuseAPI from "../../../../../index.js";
 
-export interface DashboardWidget {
-  id: string;
-  createdAt: string;
-  updatedAt: string;
-  name: string;
-  description: string;
+export interface DashboardWidget
+  extends LangfuseAPI.unstable.DashboardWidgetMetadata {
+  definition?: LangfuseAPI.unstable.WidgetDefinition | null;
+  invalid?: false;
   view: LangfuseAPI.unstable.DashboardWidgetViewWithLegacy;
+  chartType: LangfuseAPI.unstable.DashboardWidgetChartType;
   dimensions: LangfuseAPI.unstable.DashboardWidgetDimension[];
   metrics: LangfuseAPI.unstable.DashboardWidgetMetric[];
   filters: LangfuseAPI.unstable.DashboardWidgetFilter[];
-  chartType: LangfuseAPI.unstable.DashboardWidgetChartType;
   chartConfig: LangfuseAPI.unstable.DashboardWidgetChartConfig;
 }

@@ -12,7 +12,7 @@ export interface ListPromptsMetaRequest {
   tag?: string;
   /** page number, starts at 1 */
   page?: number;
-  /** limit of items per page */
+  /** limit of items per page, between 1 and 100. Defaults to 10. */
   limit?: number;
   /** Optional filter to only include prompt versions created/updated on or after a certain datetime (ISO 8601) */
   fromUpdatedAt?: string;

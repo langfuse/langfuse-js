@@ -241,7 +241,7 @@ export class DashboardWidgets {
    * This endpoint creates the widget only; place it on a dashboard via
    * `POST /dashboards/{dashboardId}/placements`.
    *
-   * Supported views are `observations`, `scores-numeric`, `scores-boolean`, and `scores-categorical`.
+   * Supported views are `observations`, `scores-numeric`, `scores-boolean`, `scores-categorical`, and `billable-units`.
    * The legacy `traces` view is not supported by this unstable API.
    * Widgets are created as v2 internally.
    *
@@ -454,7 +454,7 @@ export class DashboardWidgets {
     widgetId: string,
     request: Record<string, never> = {},
     requestOptions?: DashboardWidgets.RequestOptions,
-  ): core.HttpResponsePromise<LangfuseAPI.unstable.DashboardWidget> {
+  ): core.HttpResponsePromise<LangfuseAPI.unstable.DashboardWidgetRead> {
     return core.HttpResponsePromise.fromPromise(
       this.__get(widgetId, requestOptions),
     );
@@ -463,7 +463,7 @@ export class DashboardWidgets {
   private async __get(
     widgetId: string,
     requestOptions?: DashboardWidgets.RequestOptions,
-  ): Promise<core.WithRawResponse<LangfuseAPI.unstable.DashboardWidget>> {
+  ): Promise<core.WithRawResponse<LangfuseAPI.unstable.DashboardWidgetRead>> {
     let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
       this._options?.headers,
       mergeOnlyDefinedHeaders({
@@ -497,7 +497,7 @@ export class DashboardWidgets {
     });
     if (_response.ok) {
       return {
-        data: _response.body as LangfuseAPI.unstable.DashboardWidget,
+        data: _response.body as LangfuseAPI.unstable.DashboardWidgetRead,
         rawResponse: _response.rawResponse,
       };
     }

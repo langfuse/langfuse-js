@@ -5,6 +5,6 @@
 import * as LangfuseAPI from "../../../../../index.js";
 
 export interface DashboardWidgetList {
-  data: LangfuseAPI.unstable.DashboardWidget[];
+  data: LangfuseAPI.unstable.DashboardWidgetRead[];
   meta: LangfuseAPI.utils.MetaResponse;
 }
