@@ -255,7 +255,8 @@ export class Dashboards {
    *         name: "name",
    *         description: undefined,
    *         definition: undefined,
-   *         filters: undefined
+   *         filters: undefined,
+   *         defaultDateRange: undefined
    *     })
    */
   public create(
@@ -568,7 +569,7 @@ export class Dashboards {
   }
 
   /**
-   * Update a dashboard's name, description, definition, or filters.
+   * Update a dashboard's name, description, definition, filters, or default time range.
    *
    * @param {string} dashboardId
    * @param {LangfuseAPI.unstable.UpdateDashboardRequest} request
@@ -592,7 +593,8 @@ export class Dashboards {
    *         name: undefined,
    *         description: undefined,
    *         definition: undefined,
-   *         filters: undefined
+   *         filters: undefined,
+   *         defaultDateRange: undefined
    *     })
    */
   public update(
