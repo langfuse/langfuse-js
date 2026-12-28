@@ -1,5 +1,7 @@
 export * as annotationQueues from "./annotationQueues/index.js";
 export * from "./annotationQueues/types/index.js";
+export * as auditLogExport from "./auditLogExport/index.js";
+export * from "./auditLogExport/types/index.js";
 export * as blobStorageIntegrations from "./blobStorageIntegrations/index.js";
 export * from "./blobStorageIntegrations/types/index.js";
 export * as comments from "./comments/index.js";
@@ -75,6 +77,7 @@ export * from "./models/client/requests/index.js";
 export * from "./observations/client/requests/index.js";
 export * from "./opentelemetry/client/requests/index.js";
 export * from "./organizationModels/client/requests/index.js";
+export * from "./organizations/client/requests/index.js";
 export * from "./projects/client/requests/index.js";
 export * from "./promptVersion/client/requests/index.js";
 export * from "./prompts/client/requests/index.js";

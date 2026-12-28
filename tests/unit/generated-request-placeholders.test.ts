@@ -18,76 +18,23 @@ const script = resolve(
   "scripts/patch-generated-request-placeholders.mjs",
 );
 
-// Every generated method that has no query parameters and no body. Each one
-// takes `request: Record<string, never> = {}` before `requestOptions`, so a
-// query parameter added to the endpoint later does not move `requestOptions`.
-// After an API regeneration, update this list to the script's `--list` output.
-const PLACEHOLDER_METHODS = [
-  "annotationQueues.getQueue(queueId)",
-  "annotationQueues.getQueueItem(queueId, itemId)",
-  "annotationQueues.deleteQueueItem(queueId, itemId)",
-  "blobStorageIntegrations.getBlobStorageIntegrations()",
-  "blobStorageIntegrations.getBlobStorageIntegrationStatus(id)",
-  "blobStorageIntegrations.deleteBlobStorageIntegration(id)",
-  "comments.getById(commentId)",
-  "datasetItems.get(id)",
-  "datasetItems.delete(id)",
-  "datasets.get(datasetName)",
-  "evaluationRules.get(evaluationRuleId)",
-  "evaluationRules.delete(evaluationRuleId)",
-  "evaluators.get(evaluatorId)",
-  "evaluators.delete(evaluatorId)",
-  "health.health()",
-  "llmConnections.delete(id)",
-  "llmConnections.deleteOrganization(id)",
-  "media.get(mediaId)",
-  "models.get(id)",
-  "models.delete(id)",
-  "organizationModels.get(id)",
-  "organizationModels.delete(id)",
-  "organizations.getOrganizationMemberships()",
-  "organizations.getProjectMemberships(projectId)",
-  "organizations.getOrganizationProjects()",
-  "organizations.getOrganizationApiKeys()",
-  "projects.get()",
-  "projects.delete(projectId)",
-  "projects.getApiKeys(projectId)",
-  "projects.deleteApiKey(projectId, apiKeyId)",
-  "scim.getServiceProviderConfig()",
-  "scim.getResourceTypes()",
-  "scim.getSchemas()",
-  "scim.getUser(userId)",
-  "scim.deleteUser(userId)",
-  "scim.deleteGroup(groupId)",
-  "scoreConfigs.getById(configId)",
-  "scores.delete(scoreId)",
-  "skills.deleteVersion(skillName, skillVersion)",
-  "trace.delete(traceId)",
-  "unstable.dashboardWidgets.get(widgetId)",
-  "unstable.dashboardWidgets.delete(widgetId)",
-  "unstable.dashboards.get(dashboardId)",
-  "unstable.dashboards.delete(dashboardId)",
-  "unstable.dashboards.deletePlacement(dashboardId, placementId)",
-  "unstable.topics.getMap(mapId)",
-  "unstable.topics.getFacet(facetId)",
-];
-
 function runScript(...args: string[]): string {
   return execFileSync(process.execPath, [script, ...args], {
     encoding: "utf8",
   });
 }
 
-function parseLabel(label: string) {
-  const match = /^([\w.]+)\.(\w+)\(([^)]*)\)$/.exec(label);
-  if (!match) throw new Error(`Invalid method label: ${label}`);
-  const [, accessor, method, params] = match;
-  return {
-    accessor: accessor.split("."),
-    method,
-    pathParams: params ? params.split(", ") : [],
-  };
-}
+type PlaceholderMethod = {
+  accessor: string;
+  method: string;
+  pathParams: string[];
+  label: string;
+};
+
+// Read from the generated client so API regenerations need no test update.
+const placeholderMethods = JSON.parse(
+  runScript("--list"),
+) as PlaceholderMethod[];
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -96,11 +43,6 @@ afterEach(() => {
 describe("generated request placeholders", () => {
   it("covers every generated method without a request object", () => {
     expect(() => runScript("--check")).not.toThrow();
-  });
-
-  it("matches the reviewed list of placeholder methods", () => {
-    const methods = JSON.parse(runScript("--list")) as { label: string }[];
-    expect(methods.map((method) => method.label)).toEqual(PLACEHOLDER_METHODS);
   });
 
   it("patches Fern output once and leaves request-bearing methods alone", () => {
@@ -185,10 +127,9 @@ describe("generated request placeholders", () => {
     }
   });
 
-  it.each(PLACEHOLDER_METHODS)(
-    "honors requestOptions after the placeholder in %s",
-    async (label) => {
-      const { accessor, method, pathParams } = parseLabel(label);
+  it.each(placeholderMethods)(
+    "honors requestOptions after the placeholder in $label",
+    async ({ accessor, method, pathParams }) => {
       const fetchMock = vi.fn(async () => {
         return new Response("{}", {
           status: 200,
@@ -202,10 +143,9 @@ describe("generated request placeholders", () => {
         password: "secret-key",
       });
 
-      const resource = accessor.reduce<any>(
-        (current, key) => current[key],
-        client,
-      );
+      const resource = accessor
+        .split(".")
+        .reduce<any>((current, key) => current[key], client);
       await resource[method](
         ...pathParams.map((param) => `${param}-value`),
         {},

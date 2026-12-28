@@ -11,4 +11,6 @@ export interface ListEvaluationRulesRequest {
   limit?: number;
   /** Opaque cursor returned by the previous page. */
   cursor?: string;
+  /** Return only rules with this `target`: `observation`, `trace`, `legacy_trace`, or `legacy_dataset`. Any other value is rejected with `400`. Omit to list every rule. */
+  target?: string;
 }

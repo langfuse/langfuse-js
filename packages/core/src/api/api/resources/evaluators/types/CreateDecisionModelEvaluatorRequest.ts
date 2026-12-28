@@ -19,6 +19,6 @@ export interface CreateDecisionModelEvaluatorRequest {
    * The provider must be a decision-model connection of the project. Call `GET /api/public/llm-connections` to discover available providers.
    */
   modelConfig: LangfuseAPI.EvaluatorModelConfig;
-  /** At least one mapping from observation data to a state key. Each `variable` is a state key that starts with a letter or underscore and contains only letters, digits, and underscores. */
+  /** At least one mapping from observation or trace data to a state key. Each `variable` is a state key that starts with a letter or underscore and contains only letters, digits, and underscores. */
   variableMapping: LangfuseAPI.PromptVariableMappingInput[];
 }

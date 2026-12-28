@@ -12,9 +12,9 @@ export interface UpdateEvaluationRuleRequest {
   name?: string;
   /** New desired live-execution state. */
   enabled?: boolean;
-  /** New fraction of matching observations to evaluate. Omit to keep the current value. */
+  /** New fraction of matching observations, or traces for trace rules, to evaluate. Omit to keep the current value. */
   sampling?: number;
-  /** Complete replacement filter list. An empty list matches every incoming observation. */
+  /** Complete replacement filter list. An empty list matches every incoming observation, or every trace for trace rules. */
   filter?: LangfuseAPI.EvaluationRuleFilter[];
   /** Complete replacement assignment list. An empty list disables the rule. */
   evaluatorAssignments?: LangfuseAPI.EvaluationRuleEvaluatorAssignmentInput[];

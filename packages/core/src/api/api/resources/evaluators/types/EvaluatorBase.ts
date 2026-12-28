@@ -21,7 +21,7 @@ export interface EvaluatorBase {
   pausedReason: string | null;
   /** Human-readable explanation when `status=paused`, otherwise `null`. */
   pausedMessage: string | null;
-  /** All modern and legacy evaluation-rule assignments in newest-assignment-first order. Rule-specific mappings are exposed as `variableMappingOverride`; inherited defaults are omitted. */
+  /** All evaluation-rule assignments, including legacy ones, in newest-assignment-first order. Rule-specific mappings are exposed as `variableMappingOverride`; inherited defaults are omitted. */
   evaluationRuleAssignments: LangfuseAPI.EvaluationRuleAssignment[];
   /** Timestamp when the evaluator was created. */
   createdAt: string;

@@ -5,6 +5,7 @@
 import * as core from "./core/index.js";
 import { mergeHeaders } from "./core/headers.js";
 import { AnnotationQueues } from "./api/resources/annotationQueues/client/Client.js";
+import { AuditLogExport } from "./api/resources/auditLogExport/client/Client.js";
 import { BlobStorageIntegrations } from "./api/resources/blobStorageIntegrations/client/Client.js";
 import { Comments } from "./api/resources/comments/client/Client.js";
 import { DatasetItems } from "./api/resources/datasetItems/client/Client.js";
@@ -78,6 +79,7 @@ export declare namespace LangfuseAPIClient {
 export class LangfuseAPIClient {
   protected readonly _options: LangfuseAPIClient.Options;
   protected _annotationQueues: AnnotationQueues | undefined;
+  protected _auditLogExport: AuditLogExport | undefined;
   protected _blobStorageIntegrations: BlobStorageIntegrations | undefined;
   protected _comments: Comments | undefined;
   protected _datasetItems: DatasetItems | undefined;
@@ -121,6 +123,10 @@ export class LangfuseAPIClient {
 
   public get annotationQueues(): AnnotationQueues {
     return (this._annotationQueues ??= new AnnotationQueues(this._options));
+  }
+
+  public get auditLogExport(): AuditLogExport {
+    return (this._auditLogExport ??= new AuditLogExport(this._options));
   }
 
   public get blobStorageIntegrations(): BlobStorageIntegrations {
