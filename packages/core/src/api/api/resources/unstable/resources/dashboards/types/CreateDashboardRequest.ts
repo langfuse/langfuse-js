@@ -9,4 +9,6 @@ export interface CreateDashboardRequest {
   description?: string;
   definition?: LangfuseAPI.unstable.DashboardDefinition;
   filters?: LangfuseAPI.unstable.DashboardWidgetFilter[];
+  /** The time range the dashboard opens on when its URL has no `dateRange`: a rolling preset (`5m`, `30m`, `1h`, `3h`, `1d`, `7d`, `30d`, `90d`, `1y`) or a fixed `<fromMs>-<toMs>` in Unix milliseconds. */
+  defaultDateRange?: string | null;
 }
