@@ -147,11 +147,15 @@ export class PromptManager {
       timeoutInSeconds: this.timeoutSeconds,
     });
 
-    if (promptResponse.type === "chat") {
-      return new ChatPromptClient(promptResponse);
-    }
+    const prompt =
+      promptResponse.type === "chat"
+        ? new ChatPromptClient(promptResponse)
+        : new TextPromptClient(promptResponse);
 
-    return new TextPromptClient(promptResponse);
+    /** A new version can take a cached label, so reads must not keep serving the old one. */
+    this.cache.invalidate(body.name);
+
+    return prompt;
   }
 
   /**

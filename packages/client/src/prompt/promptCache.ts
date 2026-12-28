@@ -58,6 +58,10 @@ export class LangfusePromptCache {
     ttlSeconds?: number,
   ): void {
     const effectiveTtlSeconds = ttlSeconds ?? this._defaultTtlSeconds;
+    /** A caller that asks for zero (or less) disables caching for its read, so it must not write either. */
+    if (effectiveTtlSeconds <= 0) {
+      return;
+    }
     this._cache.set(
       key,
       new LangfusePromptCacheItem(value, effectiveTtlSeconds),
