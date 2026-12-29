@@ -256,16 +256,22 @@ export const getToolCallOutput = (
   toolCallChunks: OpenAI.Chat.Completions.ChatCompletionChunk.Choice.Delta.ToolCall[],
 ): {
   tool_calls: {
+    id?: string;
+    type?: string;
     function: {
       name: string;
       arguments: string;
     };
   }[];
 } => {
+  let id: string | undefined;
+  let type: string | undefined;
   let name = "";
   let toolArguments = "";
 
   for (const toolCall of toolCallChunks) {
+    id = toolCall.id || id;
+    type = toolCall.type || type;
     name = toolCall.function?.name || name;
     toolArguments += toolCall.function?.arguments || "";
   }
@@ -273,6 +279,8 @@ export const getToolCallOutput = (
   return {
     tool_calls: [
       {
+        ...(id ? { id } : {}),
+        ...(type ? { type } : {}),
         function: {
           name,
           arguments: toolArguments,
