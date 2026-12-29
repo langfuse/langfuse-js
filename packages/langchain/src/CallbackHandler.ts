@@ -428,7 +428,6 @@ export class CallbackHandler extends BaseCallbackHandler {
           output: finalOutput,
         },
       });
-      this.deregisterLangfusePrompt(runId);
     } catch (e) {
       this.logger.debug(e instanceof Error ? e.message : String(e));
     }
@@ -852,6 +851,8 @@ export class CallbackHandler extends BaseCallbackHandler {
   }) {
     const { runId, attributes = {} } = params;
 
+    // A run can end before a generation consumes its prompt.
+    this.deregisterLangfusePrompt(runId);
     const span = this.runMap.get(runId);
     if (!span) {
       this.logger.warn("Span not found in runMap. Skipping operation");
