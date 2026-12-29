@@ -18,6 +18,6 @@ module.exports = {
   hostedBaseUrl: "https://js.reference.langfuse.com/",
   navigationLinks: {
     GitHub: "https://github.com/langfuse/langfuse-js",
-    Docs: "https://langfuse.com/docs/sdk/typescript",
+    Docs: "https://langfuse.com/docs/observability/sdk/overview",
   },
 };
