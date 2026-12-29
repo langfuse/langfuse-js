@@ -374,7 +374,7 @@ describe("ExperimentManager run-level scores", () => {
     vi.restoreAllMocks();
   });
 
-  it("writes run-level scores when every task fails", async () => {
+  it("writes and formats run-level scores when every task fails", async () => {
     registerTracerProvider();
     vi.spyOn(getGlobalLogger(), "error").mockImplementation(() => {});
     const langfuseClient = createLangfuseClientMock();
@@ -389,6 +389,7 @@ describe("ExperimentManager run-level scores", () => {
         async ({ itemResults }) => ({
           name: "success-rate",
           value: itemResults.length / 2,
+          comment: "No tasks succeeded",
         }),
       ],
     });
@@ -398,7 +399,26 @@ describe("ExperimentManager run-level scores", () => {
       datasetRunId: result.experimentId,
       name: "success-rate",
       value: 0,
+      comment: "No tasks succeeded",
     });
+    expect(result.experimentUrl).toBeDefined();
+    for (const includeItemResults of [true, false]) {
+      const report = await result.format({ includeItemResults });
+      expect(report).toContain("Run Evaluations:");
+      expect(report).toContain("success-rate: 0.000");
+      expect(report).toContain("No tasks succeeded");
+      expect(report).toContain(result.experimentUrl);
+    }
+  });
+
+  it("keeps the empty message without item results or run scores", async () => {
+    const result = await createManager().run({
+      name: "empty-run",
+      data: [],
+      task: async () => "unused",
+    });
+
+    expect(await result.format()).toBe("No experiment results to display.");
   });
 });
 
