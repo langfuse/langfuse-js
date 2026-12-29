@@ -31,6 +31,7 @@ import {
  */
 export class PromptManager {
   private cache: LangfusePromptCache;
+  private readonly pendingReads = new Set<{ name: string }>();
   private apiClient: LangfuseAPIClient;
   private timeoutSeconds: number | undefined;
 
@@ -187,7 +188,7 @@ export class PromptManager {
       { timeoutInSeconds: this.timeoutSeconds },
     );
 
-    this.cache.invalidate(name);
+    this.invalidate(name);
 
     return newPrompt;
   }
@@ -237,7 +238,7 @@ export class PromptManager {
       { timeoutInSeconds: this.timeoutSeconds },
     );
 
-    this.cache.invalidate(name);
+    this.invalidate(name);
   }
 
   /**
@@ -426,6 +427,14 @@ export class PromptManager {
     return cachedPrompt.value;
   }
 
+  private invalidate(name: string): void {
+    this.cache.invalidate(name);
+    // Earlier reads can still resolve for their callers, but cannot refill the cache.
+    for (const read of this.pendingReads) {
+      if (read.name === name) this.pendingReads.delete(read);
+    }
+  }
+
   private async fetchPromptAndUpdateCache(params: {
     name: string;
     version?: number;
@@ -435,6 +444,8 @@ export class PromptManager {
     fetchTimeoutMs?: number;
   }): Promise<LangfusePromptClient> {
     const cacheKey = this.cache.createKey(params);
+    const read = { name: params.name };
+    this.pendingReads.add(read);
 
     try {
       const {
@@ -467,13 +478,17 @@ export class PromptManager {
         prompt = new TextPromptClient(data);
       }
 
-      this.cache.set(cacheKey, prompt, cacheTtlSeconds);
+      if (this.pendingReads.has(read)) {
+        this.cache.set(cacheKey, prompt, cacheTtlSeconds);
+      }
 
       return prompt;
     } catch (error) {
       this.logger.error(`Error fetching prompt '${cacheKey}':`, error);
 
       throw error;
+    } finally {
+      this.pendingReads.delete(read);
     }
   }
 }
