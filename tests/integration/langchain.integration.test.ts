@@ -21,7 +21,10 @@ import {
 import { DynamicTool } from "@langchain/core/tools";
 import type { ChatGeneration } from "@langchain/core/outputs";
 import { RunnableLambda } from "@langchain/core/runnables";
-import { FakeStreamingChatModel } from "@langchain/core/utils/testing";
+import {
+  FakeListChatModel,
+  FakeStreamingChatModel,
+} from "@langchain/core/utils/testing";
 import { CallbackHandler } from "@langfuse/langchain";
 import { LangfuseOtelSpanAttributes } from "@langfuse/tracing";
 import type { ReadableSpan } from "@opentelemetry/sdk-trace-base";
@@ -438,6 +441,52 @@ describe("LangChain callback handler integration tests", () => {
       ],
     ).toBeDefined();
   });
+
+  it("should end the generation when a chat stream yields no chunks", async () => {
+    const model = new FakeListChatModel({ responses: [""] });
+    const stream = await model.stream("Hello", {
+      callbacks: [new CallbackHandler()],
+    });
+
+    expect((await stream.next()).done).toBe(true);
+    await waitForSpanExport(testEnv.mockExporter, 1);
+
+    assertions.expectSpanCount(1);
+    const generation = assertions.expectSpanWithName("FakeListChatModel");
+    expect(
+      generation.attributes[LangfuseOtelSpanAttributes.OBSERVATION_OUTPUT],
+    ).toBeUndefined();
+  });
+
+  it.each([{ generations: [] }, { generations: [[]] }])(
+    "should preserve token usage when generations is $generations",
+    async ({ generations }) => {
+      const handler = new CallbackHandler();
+      const runId = "empty-generation";
+      const tokenUsage = {
+        promptTokens: 3,
+        completionTokens: 0,
+        totalTokens: 3,
+      };
+
+      await handler.handleLLMStart(TEST_SERIALIZED, ["Hello"], runId);
+      await handler.handleLLMEnd(
+        { generations, llmOutput: { tokenUsage } },
+        runId,
+      );
+
+      await waitForSpanExport(testEnv.mockExporter, 1);
+
+      const [generation] = testEnv.mockExporter.exportedSpans;
+      expect(
+        JSON.parse(
+          generation.attributes[
+            LangfuseOtelSpanAttributes.OBSERVATION_USAGE_DETAILS
+          ] as string,
+        ),
+      ).toEqual({ input: 3, output: 0, total: 3 });
+    },
+  );
 
   it("should discard the completion start time when a streamed run errors", async () => {
     const handler = new CallbackHandler();

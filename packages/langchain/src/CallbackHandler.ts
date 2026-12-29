@@ -604,15 +604,13 @@ export class CallbackHandler extends BaseCallbackHandler {
     try {
       this.logger.debug(`LLM end with ID: ${runId}`);
 
-      const lastResponse =
-        output.generations[output.generations.length - 1][
-          output.generations[output.generations.length - 1].length - 1
-        ];
+      const lastResponse = output.generations.at(-1)?.at(-1);
       const llmUsage =
-        this.extractUsageMetadata(lastResponse) ??
+        (lastResponse && this.extractUsageMetadata(lastResponse)) ??
         output.llmOutput?.["tokenUsage"] ??
         {};
-      const modelName = this.extractModelNameFromMetadata(lastResponse);
+      const modelName =
+        lastResponse && this.extractModelNameFromMetadata(lastResponse);
 
       const usageDetails: Record<string, any> = {
         input:
@@ -653,11 +651,11 @@ export class CallbackHandler extends BaseCallbackHandler {
       }
 
       const extractedOutput =
-        "message" in lastResponse
+        lastResponse && "message" in lastResponse
           ? this.extractChatMessageContent(
               lastResponse["message"] as BaseMessage,
             )
-          : lastResponse.text;
+          : lastResponse?.text;
 
       this.handleOtelSpanEnd({
         runId,
