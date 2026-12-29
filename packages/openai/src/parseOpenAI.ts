@@ -62,22 +62,29 @@ export const parseInputArgs = (
 };
 
 export const parseCompletionOutput = (res: unknown): unknown => {
+  const output =
+    res &&
+    typeof res === "object" &&
+    "output" in res &&
+    Array.isArray(res.output)
+      ? res.output
+      : undefined;
+
+  // The SDK's output_text omits function calls and MCP tool results.
   if (
     res instanceof Object &&
     "output_text" in res &&
-    res["output_text"] !== ""
+    res["output_text"] !== "" &&
+    !output?.some(
+      (item) =>
+        item?.type === "function_call" ||
+        (item?.type === "mcp_call" && typeof item.output === "string"),
+    )
   ) {
     return res["output_text"] as string;
   }
 
-  if (
-    typeof res === "object" &&
-    res &&
-    "output" in res &&
-    Array.isArray(res["output"])
-  ) {
-    const output = res["output"];
-
+  if (output) {
     if (output.length > 1) {
       return output;
     }
