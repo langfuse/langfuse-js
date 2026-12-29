@@ -28,12 +28,20 @@ import type {
 import type { LangfuseVercelAiSdkIntegrationOptions } from "./types.js";
 import { createLangfuseObservationAttributes } from "./utils.js";
 
+// Resolve hooks against the consumer's AI SDK. Older v7 releases lack
+// decision events, and importing the delegate's types loads a second SDK.
+type DecisionEvent<Hook extends string> = Hook extends keyof Telemetry
+  ? NonNullable<Telemetry[Hook]> extends (event: infer Event) => unknown
+    ? Event
+    : never
+  : never;
+
 /**
  * Langfuse telemetry integration for Vercel AI SDK v7 (`ai@7`).
  *
  * Register this once at application startup (or pass it per-call via
  * `telemetry.integrations`) and every AI SDK call — `generateText`,
- * `streamText`, `generateObject`, `embed`, tool executions — is traced as
+ * `streamText`, `generateObject`, `embed`, `experimental_decide`, tool executions — is traced as
  * Langfuse observations. Requires the `LangfuseSpanProcessor` from
  * `@langfuse/otel` to be registered with your OpenTelemetry setup; this
  * integration only creates spans, the processor exports them to Langfuse.
@@ -171,6 +179,30 @@ export class LangfuseVercelAiSdkIntegration implements Telemetry {
 
   onRerankEnd(event: RerankingModelCallEndEvent): void {
     this.delegate.onRerankEnd(event);
+  }
+
+  experimental_onDecideStart(
+    event: DecisionEvent<"experimental_onDecideStart">,
+  ): void {
+    this.delegate.experimental_onDecideStart(event);
+  }
+
+  experimental_onDecisionModelCallStart(
+    event: DecisionEvent<"experimental_onDecisionModelCallStart">,
+  ): void {
+    this.delegate.experimental_onDecisionModelCallStart(event);
+  }
+
+  experimental_onDecisionModelCallEnd(
+    event: DecisionEvent<"experimental_onDecisionModelCallEnd">,
+  ): void {
+    this.delegate.experimental_onDecisionModelCallEnd(event);
+  }
+
+  experimental_onDecideEnd(
+    event: DecisionEvent<"experimental_onDecideEnd">,
+  ): void {
+    this.delegate.experimental_onDecideEnd(event);
   }
 
   onEnd(
