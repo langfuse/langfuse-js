@@ -308,12 +308,16 @@ export function serializeMetadataValue(value: unknown): string | undefined {
 
       if (typeof v !== "bigint") return v;
 
-      return v >= BigInt(Number.MIN_SAFE_INTEGER) &&
-        v <= BigInt(Number.MAX_SAFE_INTEGER)
-        ? Number(v)
-        : v.toString();
+      return bigintToJsonValue(v);
     }) as string | undefined;
   } catch {
     return JSON.stringify("<failed to serialize>");
   }
+}
+
+export function bigintToJsonValue(value: bigint): number | string {
+  return value >= BigInt(Number.MIN_SAFE_INTEGER) &&
+    value <= BigInt(Number.MAX_SAFE_INTEGER)
+    ? Number(value)
+    : value.toString();
 }
