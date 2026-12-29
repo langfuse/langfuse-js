@@ -94,9 +94,14 @@ export const parseCompletionOutput = (res: unknown): unknown => {
     return "";
   }
 
-  return "message" in res.choices[0]
-    ? res.choices[0].message
-    : (res.choices[0].text ?? "");
+  const firstChoice = res.choices[0];
+  if (typeof firstChoice !== "object" || firstChoice === null) {
+    return "";
+  }
+
+  return "message" in firstChoice
+    ? firstChoice.message
+    : (firstChoice.text ?? "");
 };
 
 export const parseUsageDetails = (
