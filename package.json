@@ -54,7 +54,7 @@
     "@types/mustache": "^4.2.6",
     "@typescript-eslint/eslint-plugin": "^8.36.0",
     "@typescript-eslint/parser": "^8.39.0",
-    "ai": "7.0.2",
+    "ai": "7.0.178",
     "autoevals": "^0.4.1",
     "dotenv": "^17.2.0",
     "eslint": "^9.32.0",
