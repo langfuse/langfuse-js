@@ -86,8 +86,8 @@ export class LangfusePromptCache {
       this._cache.keys(),
     );
 
-    for (const key of this._cache.keys()) {
-      if (key.startsWith(promptName)) {
+    for (const [key, item] of this._cache) {
+      if (item.value.name === promptName) {
         this._cache.delete(key);
       }
     }
