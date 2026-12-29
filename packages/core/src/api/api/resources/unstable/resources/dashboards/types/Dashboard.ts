@@ -13,4 +13,6 @@ export interface Dashboard {
   definition: LangfuseAPI.unstable.DashboardDefinition;
   /** Dashboard-level filters applied to all widgets on the dashboard. */
   filters: LangfuseAPI.unstable.DashboardWidgetFilter[];
+  /** The time range the dashboard opens on when its URL has no `dateRange`. `null` when the dashboard has no saved range. */
+  defaultDateRange: string | null;
 }
