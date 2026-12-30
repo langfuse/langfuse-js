@@ -49,7 +49,14 @@ export function parseJsonPath(jsonPath: string): (string | number)[] {
       if (i === start || i >= n || jsonPath[i] !== "]") {
         throw new Error(`Invalid JSONPath: ${jsonPath}`);
       }
-      segments.push(Number.parseInt(jsonPath.slice(start, i), 10));
+      // jsonpath-plus also emits all-digit object keys as indices. A lossy
+      // conversion (e.g. "001" to 1) would navigate into a different sibling.
+      const digits = jsonPath.slice(start, i);
+      const index = Number(digits);
+      if (String(index) !== digits) {
+        throw new Error(`Cannot resolve JSONPath: ${jsonPath}`);
+      }
+      segments.push(index);
       i += 1;
     }
   }
