@@ -6,6 +6,24 @@ describe("LangfuseClient", () => {
     vi.unstubAllEnvs();
   });
 
+  it("uses an explicit empty prompt fallback without caching it", async () => {
+    const client = new LangfuseClient({
+      publicKey: "pk-test",
+      secretKey: "sk-test",
+      baseUrl: "http://localhost:3000",
+    });
+    const error = new Error("Prompt unavailable");
+    client.api.prompts.get = vi.fn().mockRejectedValue(error);
+
+    const prompt = await client.prompt.get("optional-context", {
+      fallback: "",
+    });
+
+    expect(prompt.isFallback).toBe(true);
+    expect(prompt.compile()).toBe("");
+    await expect(client.prompt.get("optional-context")).rejects.toBe(error);
+  });
+
   it("does not expose the removed v3-compat aliases", () => {
     const client = new LangfuseClient({
       publicKey: "pk-test",
