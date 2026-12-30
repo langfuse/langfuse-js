@@ -372,7 +372,7 @@ function handleEmbeddings(
   body: EmbeddingRequest,
   response: ServerResponse,
 ): void {
-  if (body.encoding_format !== "float") {
+  if (body.encoding_format && body.encoding_format !== "float") {
     throw notImplemented(`encoding_format "${body.encoding_format}"`);
   }
 
