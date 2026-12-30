@@ -67,6 +67,19 @@ describe("setValueAtPath", () => {
     },
   );
 
+  it.each([
+    ["001", "1"],
+    ["9007199254740993", "9007199254740992"],
+  ])(
+    "does not overwrite a sibling when parsing numeric key %s",
+    (key, sibling) => {
+      const value = { [key]: { image: REF }, [sibling]: { image: "keep" } };
+
+      expect(() => setValueAtPath(value, `$[${key}]['image']`, M)).toThrow();
+      expect(value[sibling].image).toBe("keep");
+    },
+  );
+
   // All-digit keys and keys containing "']" are indistinguishable / broken in
   // jsonpath-plus' output, so they cannot be resolved and must throw (the caller
   // leaves the value unchanged rather than guessing). Plus malformed paths the
