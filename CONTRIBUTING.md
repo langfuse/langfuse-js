@@ -50,8 +50,8 @@ For Codex cloud environments:
 
 5. Keep agent internet access disabled by default, or allow only the minimum
    domains required for a task.
-6. Add secrets such as `OPENAI_API_KEY`, `LANGFUSE_PUBLIC_KEY`, and
-   `LANGFUSE_SECRET_KEY` in the Codex UI instead of committing them.
+6. Add secrets such as `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` in the
+   Codex UI instead of committing them.
 
 The Codex setup installs dependencies with the pinned pnpm version and builds
 the packages once so dist-backed integration and e2e tests are ready. It does
@@ -99,7 +99,16 @@ End-to-end tests require a running Langfuse platform instance (dev server) to te
 pnpm test:e2e
 ```
 
-GitHub does not expose repository secrets to pull requests from forks, so CI skips the provider-backed e2e files on those PRs: `providerE2ETests` in `vitest.workspace.ts` lists them. They run on same-repo PRs and again after merge on `main`. Set `LANGFUSE_SKIP_PROVIDER_TESTS=true` to skip them locally when you have no `OPENAI_API_KEY`. Add any new e2e file that calls a model provider to that list.
+Tests that go through a model provider use the local OpenAI stub in `tests/e2e/helpers/openaiStub.ts`, so `pnpm test:e2e` needs no `OPENAI_API_KEY`. The stub rejects models, routes, tool types, and response formats it does not support; extend it when a new test needs one.
+
+```bash
+# Run the provider-backed E2E tests against the real OpenAI API
+OPENAI_API_KEY=... pnpm test:e2e:live
+```
+
+CI runs both on same-repo PRs and on `main`. GitHub does not expose the Actions secrets to pull requests from forks or Dependabot, so those run only against the stub. Add any new e2e file that calls a model provider to `providerE2ETests` in `vitest.workspace.ts`.
+
+When you start the Langfuse server with Docker Compose, use `.github/langfuse-server.override.yml` as its override file. It makes the worker wait for the database migrations; otherwise the default model prices can be missing and the cost assertions fail.
 
 ## Code Quality
 

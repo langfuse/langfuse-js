@@ -20,6 +20,7 @@
     "test:integration": "pnpm run build && vitest run --project=integration",
     "test:integration:watch": "pnpm run build && vitest --project=integration",
     "test:e2e": "pnpm run build && vitest run --project=e2e",
+    "test:e2e:live": "pnpm run build && LANGFUSE_E2E_LIVE_PROVIDERS=true vitest run --project=e2e",
     "lint": "eslint \"packages/*/src/**/*.ts\" --quiet",
     "lint:fix": "eslint \"packages/*/src/**/*.ts\" --fix",
     "format": "prettier --write \"**/*.{ts,js,json,md}\" --experimental-cli",

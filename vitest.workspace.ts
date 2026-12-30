@@ -1,7 +1,9 @@
-import { configDefaults, defineWorkspace } from "vitest/config";
+import { defineWorkspace } from "vitest/config";
 
-// E2E files that call model providers. CI sets LANGFUSE_SKIP_PROVIDER_TESTS on
-// fork PRs, where GitHub withholds the provider API keys.
+// `pnpm test:e2e` runs every e2e file against a local OpenAI stub.
+// `pnpm test:e2e:live` runs the files below, which call a model provider,
+// against the real provider API instead.
+const runLiveProviderTests = process.env.LANGFUSE_E2E_LIVE_PROVIDERS === "true";
 const providerE2ETests = [
   "tests/e2e/experiments.e2e.test.ts",
   "tests/e2e/langchain.e2e.test.ts",
@@ -97,12 +99,13 @@ export default defineWorkspace([
     test: {
       name: "e2e",
       environment: "node",
-      include: ["tests/e2e/**/*.test.ts"],
-      exclude:
-        process.env.LANGFUSE_SKIP_PROVIDER_TESTS === "true"
-          ? [...configDefaults.exclude, ...providerE2ETests]
-          : configDefaults.exclude,
-      setupFiles: ["./vitest.setup.ts"],
+      include: runLiveProviderTests
+        ? providerE2ETests
+        : ["tests/e2e/**/*.test.ts"],
+      globalSetup: runLiveProviderTests
+        ? []
+        : ["./tests/e2e/helpers/openaiGlobalSetup.ts"],
+      setupFiles: ["./vitest.setup.ts", "./tests/e2e/helpers/openaiSetup.ts"],
       testTimeout: 30000, // Longer timeout for real HTTP calls
     },
     resolve: {

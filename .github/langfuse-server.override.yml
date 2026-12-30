@@ -1,0 +1,23 @@
+services:
+  langfuse-worker:
+    environment:
+      LANGFUSE_MIGRATION_V4_WRITE_MODE: events_only
+    # The worker seeds the default model prices once, on startup. If it starts
+    # before web has migrated the database, seeding fails and the server keeps
+    # running without prices, so no cost is ever calculated.
+    depends_on:
+      langfuse-web:
+        condition: service_healthy
+  langfuse-web:
+    environment:
+      LANGFUSE_MIGRATION_V4_WRITE_MODE: events_only
+    healthcheck:
+      # Next.js listens on the container hostname, not on localhost.
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO /dev/null http://$$HOSTNAME:3000/api/public/health",
+        ]
+      interval: 3s
+      timeout: 5s
+      retries: 60

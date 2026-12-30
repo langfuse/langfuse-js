@@ -48,7 +48,8 @@ Dependency direction:
 - Build all packages: `pnpm build`
 - Unit tests: `pnpm test`
 - Integration tests: `pnpm test:integration`
-- E2E tests: `pnpm test:e2e`
+- E2E tests: `pnpm test:e2e` (model providers are stubbed)
+- Live provider e2e tests: `pnpm test:e2e:live` (needs `OPENAI_API_KEY`)
 - Lint: `pnpm lint`
 - Lint fix: `pnpm lint:fix`
 - Typecheck: `pnpm typecheck`
