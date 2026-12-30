@@ -364,7 +364,7 @@ export class PromptManager {
           fetchTimeoutMs: options?.fetchTimeoutMs,
         });
       } catch (err) {
-        if (options?.fallback) {
+        if (options?.fallback != null) {
           const sharedFallbackParams = {
             name,
             version: options?.version ?? 0,
