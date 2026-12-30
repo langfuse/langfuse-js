@@ -710,17 +710,18 @@ describe("Langfuse Datasets E2E", () => {
       });
 
       try {
-        await vi.waitFor(() => expect([...started]).toEqual(["first", "slow"]));
+        // Items sharing the concurrency window may start in either order.
+        await vi.waitFor(() =>
+          expect([...started].sort()).toEqual(["first", "slow"]),
+        );
 
         gates.get("first")!.resolve("first-output");
-        await vi.waitFor(() =>
-          expect([...started]).toEqual(["first", "slow", "third"]),
-        );
+        await vi.waitFor(() => expect(started.slice(2)).toEqual(["third"]));
         expect(activeTasks).toBe(2);
 
         gates.get("third")!.resolve("third-output");
         await vi.waitFor(() =>
-          expect([...started]).toEqual(["first", "slow", "third", "fourth"]),
+          expect(started.slice(2)).toEqual(["third", "fourth"]),
         );
         expect(activeTasks).toBe(2);
 
