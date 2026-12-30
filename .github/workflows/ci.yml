@@ -43,7 +43,6 @@ jobs:
       LANGFUSE_BASE_URL: "http://localhost:3000"
       LANGFUSE_SECRET_KEY: "sk-lf-1234567890"
       LANGFUSE_PUBLIC_KEY: "pk-lf-1234567890"
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,10 +70,9 @@ jobs:
       LANGFUSE_INIT_USER_EMAIL: "sdk-tests@langfuse.local"
       LANGFUSE_INIT_USER_NAME: "SDK Tests"
       LANGFUSE_INIT_USER_PASSWORD: "langfuse-ci-password"
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      # GitHub withholds secrets from fork PRs, so provider calls there can only fail.
-      # Provider-backed e2e files still run on same-repo PRs and on main.
-      LANGFUSE_SKIP_PROVIDER_TESTS: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      # GitHub withholds the Actions secrets from fork PRs and from runs triggered
+      # by Dependabot. Those runs test provider integrations against the stub only.
+      RUN_LIVE_PROVIDER_TESTS: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,7 +89,7 @@ jobs:
           LANGFUSE_SERVER_SHA="$(git ls-remote https://github.com/langfuse/langfuse.git HEAD | cut -f1)"
           curl -fsSL "https://raw.githubusercontent.com/langfuse/langfuse/${LANGFUSE_SERVER_SHA}/docker-compose.yml" \
             -o ./langfuse-server/docker-compose.yml
-          cp ./.github/langfuse-v4-events-only.override.yml \
+          cp ./.github/langfuse-server.override.yml \
             ./langfuse-server/docker-compose.override.yml
           echo "${LANGFUSE_SERVER_SHA}"
 
@@ -109,7 +107,11 @@ jobs:
           QUEUE_CONSUMER_EVENT_PROPAGATION_QUEUE_IS_ENABLED=true \
           LANGFUSE_ENABLE_EVENTS_TABLE_V2_APIS=true \
           LANGFUSE_ENABLE_EVENTS_TABLE_OBSERVATIONS=true \
-          docker compose up -d --pull always
+          docker compose up -d --pull always || {
+            docker compose ps
+            docker compose logs langfuse-web langfuse-worker
+            exit 1
+          }
           echo "::endgroup::"
 
       - run: pnpm install --frozen-lockfile
@@ -120,41 +122,41 @@ jobs:
           retry_count=0
           max_retries=20
           until curl --output /dev/null --silent --head --fail http://localhost:3000/api/public/health && \
-            node - <<'NODE'
+            curl --output /dev/null --silent --fail http://localhost:3030/api/health && \
+            node --input-type=module - <<'NODE'
           const auth = Buffer.from(
             `${process.env.LANGFUSE_PUBLIC_KEY}:${process.env.LANGFUSE_SECRET_KEY}`,
           ).toString("base64");
 
-          fetch(`${process.env.LANGFUSE_BASE_URL}/api/public/projects`, {
-            headers: {
-              Authorization: `Basic ${auth}`,
-            },
-          })
-            .then(async (response) => {
-              if (!response.ok) {
-                throw new Error(`Request failed with status ${response.status}`);
-              }
+          async function get(path) {
+            const response = await fetch(
+              `${process.env.LANGFUSE_BASE_URL}/api/public/${path}`,
+              { headers: { Authorization: `Basic ${auth}` } },
+            );
+            if (!response.ok) {
+              throw new Error(`GET ${path} failed with status ${response.status}`);
+            }
 
-              return response.json();
-            })
-            .then((body) => {
-              const project = body.data?.find(
-                (candidate) =>
-                  candidate.id === process.env.LANGFUSE_INIT_PROJECT_ID,
-              );
+            return response.json();
+          }
 
-              if (!project) {
-                throw new Error(
-                  `Expected initialized project ${process.env.LANGFUSE_INIT_PROJECT_ID}`,
-                );
-              }
+          const projectId = process.env.LANGFUSE_INIT_PROJECT_ID;
+          const projects = await get("projects");
+          if (!projects.data?.some((project) => project.id === projectId)) {
+            throw new Error(`Expected initialized project ${projectId}`);
+          }
 
-              console.log(project.id);
-            })
-            .catch((error) => {
-              console.error(error);
-              process.exit(1);
-            });
+          const models = [];
+          for (let page = 1, totalPages = 1; page <= totalPages; page++) {
+            const body = await get(`models?limit=100&page=${page}`);
+            models.push(...body.data);
+            totalPages = body.meta.totalPages;
+          }
+          if (!models.some((model) => model.prices?.input)) {
+            throw new Error("Expected the worker to have seeded default model prices");
+          }
+
+          console.log(`Project ${projectId} is ready with ${models.length} models`);
           NODE
           do
             retry_count=`expr $retry_count + 1`
@@ -170,11 +172,17 @@ jobs:
           done
           echo "Langfuse server is up and running!"
 
-      - name: Note skipped provider tests
-        if: ${{ env.LANGFUSE_SKIP_PROVIDER_TESTS == 'true' }}
-        run: echo "::notice::Provider-backed e2e tests are skipped on fork PRs because provider secrets are unavailable. They run after merge on main."
-
       - run: pnpm test:e2e
+
+      - name: Note skipped live provider tests
+        if: ${{ env.RUN_LIVE_PROVIDER_TESTS != 'true' }}
+        run: echo "::notice::The e2e tests ran against the OpenAI stub only, because fork and Dependabot PRs have no access to the provider secrets. The live provider tests run after merge on main."
+
+      - name: Run live provider tests
+        if: ${{ env.RUN_LIVE_PROVIDER_TESTS == 'true' }}
+        run: pnpm test:e2e:live
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
 
   lint:
     timeout-minutes: 3
