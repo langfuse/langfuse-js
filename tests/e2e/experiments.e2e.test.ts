@@ -9,18 +9,26 @@ import { observeOpenAI } from "@langfuse/openai";
 import { Factuality, Levenshtein } from "autoevals";
 import { nanoid } from "nanoid";
 import OpenAI from "openai";
-import { describe, it, afterEach, beforeEach, expect } from "vitest";
+import { describe, it, afterEach, beforeEach, expect, vi } from "vitest";
 
+import { ServerAssertions } from "./helpers/serverAssertions.js";
 import {
   setupServerTestEnvironment,
   teardownServerTestEnvironment,
-  waitForServerIngestion,
   type ServerTestEnvironment,
 } from "./helpers/serverSetup.js";
 
 describe("Langfuse Datasets E2E", () => {
   let langfuse: LangfuseClient;
   let testEnv: ServerTestEnvironment;
+  let assertions: ServerAssertions;
+
+  // Pin the model: autoevals' built-in default can be retired by OpenAI.
+  // GPT-6 models only support tool calling through the Responses API.
+  const autoevalsFactuality = createEvaluatorFromAutoevals(Factuality, {
+    model: "gpt-6.1-terra",
+    useResponsesApi: true,
+  });
 
   const dataset = [
     {
@@ -118,6 +126,7 @@ describe("Langfuse Datasets E2E", () => {
   beforeEach(async () => {
     testEnv = await setupServerTestEnvironment();
     langfuse = new LangfuseClient();
+    assertions = new ServerAssertions();
   });
 
   afterEach(async () => {
@@ -126,13 +135,14 @@ describe("Langfuse Datasets E2E", () => {
   });
 
   it("should run an experiment on local dataset", async () => {
+    const fromStartTime = new Date().toISOString();
     const result = await langfuse.experiment.run({
       name: "Euro capitals",
       description: "Country capital experiment",
       data: dataset,
       task,
       evaluators: [
-        createEvaluatorFromAutoevals(Factuality),
+        autoevalsFactuality,
         createEvaluatorFromAutoevals(Levenshtein),
         factualityEvaluator,
       ],
@@ -142,7 +152,6 @@ describe("Langfuse Datasets E2E", () => {
     console.log(await result.format());
 
     await testEnv.spanProcessor.forceFlush();
-    await waitForServerIngestion(2000);
 
     // Validate basic result structure
     expect(result.itemResults).toHaveLength(3);
@@ -185,6 +194,29 @@ describe("Langfuse Datasets E2E", () => {
       // No datasetRunId for local datasets
       expect(itemResult.datasetRunId).toBeUndefined();
     });
+
+    // Local experiments are still persisted, without a dataset
+    const experiment = await assertions.waitForExperiment(result.experimentId, {
+      fromStartTime,
+      itemCount: result.itemResults.length,
+    });
+    expect(experiment).toMatchObject({
+      name: result.runName,
+      datasetId: null,
+    });
+    await assertions.waitForExperimentItemDescriptions(result.experimentId, {
+      fromStartTime,
+      count: result.itemResults.length,
+      description: "Country capital experiment",
+    });
+
+    const items = await assertions.waitForExperimentItems(result.experimentId, {
+      fromStartTime,
+      count: 3,
+    });
+    expect(items.map((item) => item.traceId).sort()).toEqual(
+      result.itemResults.map((item) => item.traceId).sort(),
+    );
   });
 
   it("should run an experiment on a langfuse dataset", async () => {
@@ -204,13 +236,14 @@ describe("Langfuse Datasets E2E", () => {
 
     const fetchedDataset = await langfuse.dataset.get(datasetName);
 
+    const fromStartTime = new Date().toISOString();
     const experimentName = "Euro capitals on LF dataset";
     const result = await fetchedDataset.runExperiment({
       name: experimentName,
       description: "Country capital experiment",
       task,
       evaluators: [
-        createEvaluatorFromAutoevals(Factuality),
+        autoevalsFactuality,
         createEvaluatorFromAutoevals(Levenshtein),
         factualityEvaluator,
       ],
@@ -220,7 +253,6 @@ describe("Langfuse Datasets E2E", () => {
     console.log(await result.format());
 
     await testEnv.spanProcessor.forceFlush();
-    await waitForServerIngestion(2000);
 
     // Validate basic result structure
     expect(result.itemResults).toHaveLength(3);
@@ -262,43 +294,42 @@ describe("Langfuse Datasets E2E", () => {
       expect(itemResult.evaluations).toHaveLength(3);
     });
 
-    // Fetch dataset run from API and validate against database
-    const datasetRun = await langfuse.api.datasets.getRun(
-      datasetName,
-      result.runName,
-    );
-
-    expect(datasetRun).toBeDefined();
-    expect(datasetRun).toMatchObject({
+    const experiment = await assertions.waitForExperiment(result.experimentId, {
+      fromStartTime,
+      itemCount: result.itemResults.length,
+    });
+    expect(experiment).toMatchObject({
       name: result.runName,
-      description: "Country capital experiment",
       datasetId: fetchedDataset.id,
-      datasetName: datasetName,
+    });
+    await assertions.waitForExperimentItemDescriptions(result.experimentId, {
+      fromStartTime,
+      count: result.itemResults.length,
+      description: "Country capital experiment",
     });
 
-    // Validate dataset run items
-    expect(datasetRun.datasetRunItems).toHaveLength(3);
-
-    // Each run item should correspond to one of our experiment results
+    // Each experiment item should correspond to one of our experiment results
+    const items = await assertions.waitForExperimentItems(result.experimentId, {
+      fromStartTime,
+      count: 3,
+    });
+    expect(items).toHaveLength(3);
     result.itemResults.forEach((itemResult) => {
-      const correspondingRunItem = datasetRun.datasetRunItems.find(
-        (runItem) => runItem.traceId === itemResult.traceId,
+      expect(itemResult.traceId).toMatch(/^[a-f0-9]{32}$/);
+      const experimentItem = items.find(
+        (item) => item.traceId === itemResult.traceId,
       );
-
-      expect(correspondingRunItem).toBeDefined();
-      expect(correspondingRunItem).toMatchObject({
+      expect(experimentItem).toMatchObject({
         traceId: itemResult.traceId,
-        datasetItemId: expect.any(String),
+        experimentItemId: expect.any(String),
       });
     });
 
-    // Validate that traces contain the expected scores
-    // Each trace should have 3 item-level evaluations + 1 run-level evaluation
-    const expectedTraceIds = result.itemResults.map((r) => r.traceId);
-    expect(expectedTraceIds).toHaveLength(3);
-    expectedTraceIds.forEach((traceId) => {
-      expect(traceId).toMatch(/^[a-f0-9]{32}$/);
+    const [runScore] = await assertions.waitForScores({
+      experimentId: result.experimentId,
+      name: "levenshtein-average",
     });
+    expect(runScore.value).toBe(result.runEvaluations[0].value);
   });
 
   it("should support custom runName parameter", async () => {
@@ -320,35 +351,35 @@ describe("Langfuse Datasets E2E", () => {
 
     const fetchedDataset = await langfuse.dataset.get(datasetName);
 
+    const fromStartTime = new Date().toISOString();
     const customRunName = "Custom Run Name " + nanoid();
     const result = await fetchedDataset.runExperiment({
       name: "Test Experiment",
       runName: customRunName,
       description: "Testing custom run name",
       task,
-      evaluators: [createEvaluatorFromAutoevals(Factuality)],
+      evaluators: [autoevalsFactuality],
     });
 
     await testEnv.spanProcessor.forceFlush();
-    await waitForServerIngestion(2000);
 
     // Should use the custom run name exactly
     expect(result.runName).toBe(customRunName);
     expect(result.datasetRunId).toBeDefined();
     expect(result.experimentId).toBe(result.datasetRunId);
 
-    // Fetch dataset run and verify it has the custom name
-    const datasetRun = await langfuse.api.datasets.getRun(
-      datasetName,
-      customRunName,
-    );
-
-    expect(datasetRun).toBeDefined();
-    expect(datasetRun).toMatchObject({
+    const experiment = await assertions.waitForExperiment(result.experimentId, {
+      fromStartTime,
+      itemCount: result.itemResults.length,
+    });
+    expect(experiment).toMatchObject({
       name: customRunName,
-      description: "Testing custom run name",
       datasetId: fetchedDataset.id,
-      datasetName: datasetName,
+    });
+    await assertions.waitForExperimentItemDescriptions(result.experimentId, {
+      fromStartTime,
+      count: result.itemResults.length,
+      description: "Testing custom run name",
     });
   });
 
@@ -360,11 +391,10 @@ describe("Langfuse Datasets E2E", () => {
       description: "Testing custom run name with local data",
       data: dataset.slice(0, 2),
       task,
-      evaluators: [createEvaluatorFromAutoevals(Factuality)],
+      evaluators: [autoevalsFactuality],
     });
 
     await testEnv.spanProcessor.forceFlush();
-    await waitForServerIngestion(1000);
 
     // Should use the custom run name exactly
     expect(result.runName).toBe(customRunName);
@@ -387,13 +417,12 @@ describe("Langfuse Datasets E2E", () => {
         data: dataset.slice(0, 1), // Just one item
         task,
         evaluators: [
-          createEvaluatorFromAutoevals(Factuality), // This should work
+          autoevalsFactuality, // This should work
           failingEvaluator, // This should fail
         ],
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(1000);
 
       // Should still complete the experiment
       expect(result.itemResults).toHaveLength(1);
@@ -412,11 +441,10 @@ describe("Langfuse Datasets E2E", () => {
         description: "Test task error handling",
         data: dataset.slice(0, 1),
         task: failingTask,
-        evaluators: [createEvaluatorFromAutoevals(Factuality)],
+        evaluators: [autoevalsFactuality],
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(1000);
 
       // Should complete experiment but skip the failed item
       expect(result.itemResults).toHaveLength(0);
@@ -436,11 +464,12 @@ describe("Langfuse Datasets E2E", () => {
         description: "Test mixed success/failure handling",
         data: dataset.slice(0, 2), // Germany and France
         task: mixedTask,
-        evaluators: [createEvaluatorFromAutoevals(Factuality)],
+        // This evaluator is unrelated to failure continuation, but preserves the
+        // existing AutoEvals/OpenAI coverage in this E2E test.
+        evaluators: [autoevalsFactuality],
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(1000);
 
       // Should complete experiment with only successful items
       expect(result.itemResults).toHaveLength(1); // Only France should succeed
@@ -458,12 +487,11 @@ describe("Langfuse Datasets E2E", () => {
         description: "Test run evaluator error handling",
         data: dataset.slice(0, 1),
         task,
-        evaluators: [createEvaluatorFromAutoevals(Factuality)],
+        evaluators: [autoevalsFactuality],
         runEvaluators: [failingRunEvaluator],
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(1000);
 
       // Should complete experiment but run evaluations should be empty
       expect(result.itemResults).toHaveLength(1);
@@ -479,12 +507,11 @@ describe("Langfuse Datasets E2E", () => {
         description: "Test empty dataset handling",
         data: [],
         task,
-        evaluators: [createEvaluatorFromAutoevals(Factuality)],
+        evaluators: [autoevalsFactuality],
         runEvaluators: [levenshteinAverageRunEvaluator],
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(500);
 
       expect(result.itemResults).toHaveLength(0);
       expect(result.experimentId).toMatch(/^[0-9a-f]{16}$/);
@@ -504,11 +531,10 @@ describe("Langfuse Datasets E2E", () => {
         description: "Test incomplete dataset handling",
         data: incompleteDataset,
         task,
-        evaluators: [createEvaluatorFromAutoevals(Factuality)],
+        evaluators: [autoevalsFactuality],
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(1000);
 
       expect(result.itemResults).toHaveLength(2);
       // Should handle missing fields gracefully
@@ -540,7 +566,6 @@ describe("Langfuse Datasets E2E", () => {
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(3000);
 
       expect(result.itemResults).toHaveLength(20);
       result.itemResults.forEach((item) => {
@@ -574,7 +599,6 @@ describe("Langfuse Datasets E2E", () => {
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(1000);
 
       expect(result.itemResults).toHaveLength(2);
       result.itemResults.forEach((item) => {
@@ -606,7 +630,6 @@ describe("Langfuse Datasets E2E", () => {
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(1000);
 
       expect(result.runEvaluations).toHaveLength(1);
       expect(result.runEvaluations[0]).toMatchObject({
@@ -622,12 +645,11 @@ describe("Langfuse Datasets E2E", () => {
         description: "Test format options",
         data: dataset,
         task,
-        evaluators: [createEvaluatorFromAutoevals(Factuality)],
+        evaluators: [autoevalsFactuality],
         runEvaluators: [levenshteinAverageRunEvaluator],
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(1000);
 
       // Test with includeItemResults: false (default)
       const compactOutput = await result.format();
@@ -651,40 +673,80 @@ describe("Langfuse Datasets E2E", () => {
 
   // Concurrency and Performance Tests
   describe("Concurrency and Performance", () => {
-    it("should respect maxConcurrency parameter", async () => {
-      let concurrentCount = 0;
-      let maxConcurrentReached = 0;
-
-      const slowTask: ExperimentTask = async ({ input }) => {
-        concurrentCount++;
-        maxConcurrentReached = Math.max(maxConcurrentReached, concurrentCount);
-
-        // Simulate slow operation
-        await new Promise((resolve) => setTimeout(resolve, 100));
-
-        concurrentCount--;
-        return `Processed ${input}`;
-      };
-
-      const testData = Array.from({ length: 10 }, (_, i) => ({
-        input: `Item ${i}`,
-        expectedOutput: `Expected ${i}`,
+    it("refills concurrency slots before slower items complete", async () => {
+      const testData = ["first", "slow", "third", "fourth"].map((input) => ({
+        input,
       }));
+      const gates = new Map(
+        testData.map((item) => {
+          let resolve!: (value: string) => void;
+          const promise = new Promise<string>((resolvePromise) => {
+            resolve = resolvePromise;
+          });
 
-      const result = await langfuse.experiment.run({
-        name: "Concurrency test",
-        description: "Test maxConcurrency parameter",
+          return [item.input, { promise, resolve }] as const;
+        }),
+      );
+      const started: string[] = [];
+      let activeTasks = 0;
+      let maxActiveTasks = 0;
+
+      const runPromise = langfuse.experiment.run({
+        name: "Rolling concurrency test",
+        description: "Refills capacity after each completed item",
         data: testData,
-        task: slowTask,
-        maxConcurrency: 3,
+        maxConcurrency: 2,
+        task: async ({ input }) => {
+          started.push(input);
+          activeTasks += 1;
+          maxActiveTasks = Math.max(maxActiveTasks, activeTasks);
+
+          try {
+            return await gates.get(input)!.promise;
+          } finally {
+            activeTasks -= 1;
+          }
+        },
       });
 
-      await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(2000);
+      try {
+        await vi.waitFor(() => expect([...started]).toEqual(["first", "slow"]));
 
-      expect(result.itemResults).toHaveLength(10);
-      expect(maxConcurrentReached).toBeLessThanOrEqual(3);
-    }, 15000);
+        gates.get("first")!.resolve("first-output");
+        await vi.waitFor(() =>
+          expect([...started]).toEqual(["first", "slow", "third"]),
+        );
+        expect(activeTasks).toBe(2);
+
+        gates.get("third")!.resolve("third-output");
+        await vi.waitFor(() =>
+          expect([...started]).toEqual(["first", "slow", "third", "fourth"]),
+        );
+        expect(activeTasks).toBe(2);
+
+        gates.get("fourth")!.resolve("fourth-output");
+        gates.get("slow")!.resolve("slow-output");
+
+        const result = await runPromise;
+
+        expect(maxActiveTasks).toBe(2);
+        expect(result.itemResults.map(({ item }) => item.input)).toEqual([
+          "first",
+          "slow",
+          "third",
+          "fourth",
+        ]);
+
+        await testEnv.spanProcessor.forceFlush();
+
+        const traceId = result.itemResults[0].traceId!;
+        const observations = await assertions.waitForObservations(traceId);
+        expect(observations[0].traceId).toBe(traceId);
+      } finally {
+        gates.forEach((gate, input) => gate.resolve(`${input}-output`));
+        await runPromise;
+      }
+    });
 
     it("should handle evaluators with different execution times", async () => {
       const fastEvaluator: Evaluator = async () => ({
@@ -705,13 +767,12 @@ describe("Langfuse Datasets E2E", () => {
         name: "Mixed speed evaluators test",
         description: "Test evaluators with different execution times",
         data: dataset.slice(0, 2),
-        task,
+        task: async ({ input }) => `capital of ${input}`,
         evaluators: [fastEvaluator, slowEvaluator],
       });
       const duration = Date.now() - start;
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(1000);
 
       expect(result.itemResults).toHaveLength(2);
       result.itemResults.forEach((item) => {
@@ -755,6 +816,7 @@ describe("Langfuse Datasets E2E", () => {
         comment: "Test run evaluation for persistence",
       });
 
+      const fromStartTime = new Date().toISOString();
       const result = await fetchedDataset.runExperiment({
         name: "Score persistence test",
         description: "Test score persistence",
@@ -764,20 +826,39 @@ describe("Langfuse Datasets E2E", () => {
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(3000);
 
-      // Validate scores are persisted
-      const datasetRun = await langfuse.api.datasets.getRun(
-        datasetName,
-        result.runName,
+      await langfuse.flush();
+
+      const items = await assertions.waitForExperimentItems(
+        result.experimentId,
+        { fromStartTime },
       );
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({
+        traceId: result.itemResults[0].traceId,
+        experimentItemId: createdItem.id,
+      });
 
-      expect(datasetRun).toBeDefined();
-      expect(datasetRun.datasetRunItems).toHaveLength(1);
+      // Item-level scores are linked to the item trace
+      const [itemScore] = await assertions.waitForScores({
+        traceId: result.itemResults[0].traceId,
+        name: "persistence-test-eval",
+      });
+      expect(itemScore).toMatchObject({
+        value: 0.85,
+        comment: "Test evaluation for persistence",
+      });
 
-      // Validate item-level scores are linked to traces
-      const runItem = datasetRun.datasetRunItems[0];
-      expect(runItem.traceId).toBe(result.itemResults[0].traceId);
+      // Run-level scores are linked to the experiment
+      const [runScore] = await assertions.waitForScores({
+        experimentId: result.experimentId,
+        name: "persistence-test-run-eval",
+      });
+      expect(runScore).toMatchObject({
+        value: 0.9,
+        comment: "Test run evaluation for persistence",
+        subject: { kind: "experiment", id: result.experimentId },
+      });
     });
 
     it("should handle multiple experiments on same dataset", async () => {
@@ -794,16 +875,17 @@ describe("Langfuse Datasets E2E", () => {
 
       const fetchedDataset = await langfuse.dataset.get(datasetName);
 
+      const fromStartTime = new Date().toISOString();
+
       // Run first experiment
       const result1 = await fetchedDataset.runExperiment({
         name: "Experiment 1",
         description: "First experiment",
         task,
-        evaluators: [createEvaluatorFromAutoevals(Factuality)],
+        evaluators: [autoevalsFactuality],
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(2000);
 
       // Run second experiment
       const result2 = await fetchedDataset.runExperiment({
@@ -814,26 +896,28 @@ describe("Langfuse Datasets E2E", () => {
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(2000);
 
-      // Both experiments should have different run IDs
-      expect(result1.datasetRunId).toBeDefined();
-      expect(result2.datasetRunId).toBeDefined();
-      expect(result1.datasetRunId).not.toBe(result2.datasetRunId);
+      // Both experiments should have different IDs
+      expect(result1.experimentId).not.toBe(result2.experimentId);
 
-      // Validate both runs exist in database
-      const run1 = await langfuse.api.datasets.getRun(
-        datasetName,
-        result1.runName,
+      // Validate both experiments exist on the server
+      const experiment1 = await assertions.waitForExperiment(
+        result1.experimentId,
+        { fromStartTime },
       );
-      const run2 = await langfuse.api.datasets.getRun(
-        datasetName,
-        result2.runName,
+      const experiment2 = await assertions.waitForExperiment(
+        result2.experimentId,
+        { fromStartTime },
       );
 
-      expect(run1).toBeDefined();
-      expect(run2).toBeDefined();
-      expect(run1.id).not.toBe(run2.id);
+      expect(experiment1).toMatchObject({
+        name: result1.runName,
+        datasetId: fetchedDataset.id,
+      });
+      expect(experiment2).toMatchObject({
+        name: result2.runName,
+        datasetId: fetchedDataset.id,
+      });
     });
 
     it("should preserve dataset run metadata", async () => {
@@ -848,6 +932,7 @@ describe("Langfuse Datasets E2E", () => {
 
       const fetchedDataset = await langfuse.dataset.get(datasetName);
 
+      const fromStartTime = new Date().toISOString();
       const result = await fetchedDataset.runExperiment({
         name: "Metadata test experiment",
         description: "Testing metadata preservation",
@@ -863,17 +948,24 @@ describe("Langfuse Datasets E2E", () => {
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(2000);
 
-      const datasetRun = await langfuse.api.datasets.getRun(
-        datasetName,
-        result.runName,
+      const experiment = await assertions.waitForExperiment(
+        result.experimentId,
+        {
+          fromStartTime,
+          itemCount: result.itemResults.length,
+          fields: "core,metadata",
+        },
       );
 
-      expect(datasetRun).toMatchObject({
+      expect(experiment).toMatchObject({
         name: result.runName,
-        description: "Testing metadata preservation",
         metadata: { testKey: "testValue", experimentVersion: "1.0" },
+      });
+      await assertions.waitForExperimentItemDescriptions(result.experimentId, {
+        fromStartTime,
+        count: result.itemResults.length,
+        description: "Testing metadata preservation",
       });
     });
   });
@@ -890,7 +982,6 @@ describe("Langfuse Datasets E2E", () => {
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(1000);
 
       expect(result.itemResults).toHaveLength(2);
       result.itemResults.forEach((item) => {
@@ -918,7 +1009,6 @@ describe("Langfuse Datasets E2E", () => {
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(1000);
 
       expect(result.itemResults).toHaveLength(3);
       result.itemResults.forEach((item) => {
@@ -959,7 +1049,6 @@ describe("Langfuse Datasets E2E", () => {
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(1000);
 
       expect(result.itemResults).toHaveLength(2);
       result.itemResults.forEach((item) => {
@@ -996,7 +1085,6 @@ describe("Langfuse Datasets E2E", () => {
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(1000);
 
       expect(result.itemResults).toHaveLength(1);
       const evaluations = result.itemResults[0].evaluations;
@@ -1046,7 +1134,6 @@ describe("Langfuse Datasets E2E", () => {
       });
 
       await testEnv.spanProcessor.forceFlush();
-      await waitForServerIngestion(1000);
 
       expect(result.itemResults).toHaveLength(1);
       const evaluations = result.itemResults[0].evaluations;

@@ -11,15 +11,25 @@ export interface BlobStorageIntegrationResponse {
   bucketName: string;
   endpoint: string | null;
   region: string;
+  authType: LangfuseAPI.BlobStorageIntegrationAuthType;
   accessKeyId: string | null;
+  /** IAM role Langfuse assumes. May be set while `authType` is `ACCESS_KEYS` if the integration used `ROLE_ARN` before. */
+  roleArn: string | null;
+  /** External ID Langfuse passes when assuming `roleArn`. Require it in the role's trust policy with an `sts:ExternalId` condition. Null until the integration first uses `ROLE_ARN`. */
+  externalId: string | null;
+  /** Langfuse role that must be trusted by `roleArn`. Null when the deployment does not support IAM role auth or the organization is not on an Enterprise plan. */
+  crossAccountRoleArn: string | null;
   prefix: string;
   exportFrequency: LangfuseAPI.BlobStorageExportFrequency;
   enabled: boolean;
   forcePathStyle: boolean;
-  fileType: LangfuseAPI.BlobStorageIntegrationFileType;
+  fileType: LangfuseAPI.BlobStorageIntegrationFileTypeResponse;
   exportMode: LangfuseAPI.BlobStorageExportMode;
   exportStartDate: string | null;
   compressed: boolean;
+  exportSource: LangfuseAPI.BlobStorageExportSource;
+  /** Field groups included in each exported observation and score row. An empty list is treated as all observation groups and no score groups during export. Core score columns are always exported. */
+  exportFieldGroups: LangfuseAPI.BlobStorageExportFieldGroup[] | null;
   nextSyncAt: string | null;
   lastSyncAt: string | null;
   lastError: string | null;

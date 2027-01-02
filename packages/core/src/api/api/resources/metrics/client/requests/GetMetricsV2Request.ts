@@ -13,7 +13,7 @@ export interface GetMetricsV2Request {
    * JSON string containing the query parameters with the following structure:
    * ```json
    * {
-   *   "view": string,           // Required. One of "observations", "scores-numeric", "scores-categorical"
+   *   "view": string,           // Required. One of "observations", "scores-numeric", "scores-boolean", "scores-categorical", "billable-units"
    *   "dimensions": [           // Optional. Default: []
    *     {
    *       "field": string       // Field to group by (see available dimensions above)
@@ -27,7 +27,7 @@ export interface GetMetricsV2Request {
    *   ],
    *   "filters": [              // Optional. Default: []
    *     {
-   *       "column": string,     // Column to filter on (any dimension field)
+   *       "column": string,     // Column to filter on (any dimension field, or "metadata" for keyed metadata filters, which take stringObject or numberObject filters; the billable-units view has no metadata)
    *       "operator": string,   // Operator based on type:
    *                             // - datetime: ">", "<", ">=", "<="
    *                             // - string: "=", "contains", "does not contain", "starts with", "ends with"
@@ -57,6 +57,17 @@ export interface GetMetricsV2Request {
    *     "bins": number,         // Optional. Number of bins for histogram aggregation (1-100), default: 10
    *     "row_limit": number     // Optional. Maximum number of rows to return (1-1000), default: 100
    *   }
+   * }
+   * ```
+   *
+   * For example, to count semantic roots (including app roots with a non-null external parent), use a boolean filter:
+   * ```json
+   * {
+   *   "view": "observations",
+   *   "metrics": [{"measure": "count", "aggregation": "count"}],
+   *   "filters": [{"column": "isRootObservation", "operator": "=", "value": true, "type": "boolean"}],
+   *   "fromTimestamp": "2025-01-01T00:00:00.000Z",
+   *   "toTimestamp": "2025-02-01T00:00:00.000Z"
    * }
    * ```
    */

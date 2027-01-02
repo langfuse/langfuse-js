@@ -15,9 +15,9 @@ This is a monorepo containing the Langfuse TypeScript/JavaScript SDK packages:
 
 ### Prerequisites
 
-- Node.js 20+ for SDK runtime compatibility; Node.js 24 is recommended for
-  development and Codex/CI parity
-- pnpm 10.33.0 via Corepack
+- Node.js 22+ for SDK runtime compatibility (22.13+ for repository development);
+  Node.js 24 is recommended for development and Codex/CI parity
+- pnpm 12.14.0 via Corepack
 
 ### Installing dependencies
 
@@ -99,6 +99,8 @@ End-to-end tests require a running Langfuse platform instance (dev server) to te
 pnpm test:e2e
 ```
 
+GitHub does not expose repository secrets to pull requests from forks, so CI skips the provider-backed e2e files on those PRs: `providerE2ETests` in `vitest.workspace.ts` lists them. They run on same-repo PRs and again after merge on `main`. Set `LANGFUSE_SKIP_PROVIDER_TESTS=true` to skip them locally when you have no `OPENAI_API_KEY`. Add any new e2e file that calls a model provider to that list.
+
 ## Code Quality
 
 ```bash
@@ -123,7 +125,7 @@ pnpm ci
 
 ## Publishing
 
-This project uses lockstep versioning - all packages are released together with the same version number. Releases are managed using [release-it](https://github.com/release-it/release-it) with conventional commits and automated changelog generation.
+This project uses lockstep versioning - all packages are released together with the same version number. Releases are managed using [release-it](https://github.com/release-it/release-it) with conventional commits; release notes are generated automatically on the GitHub release.
 
 ### Automated Releases via GitHub Actions (Recommended)
 
@@ -146,13 +148,27 @@ The automated workflow will:
 
 - Verify release is triggered from main branch
 - Update versions in all package.json files across the monorepo
-- Generate a changelog based on conventional commits
 - Create a git commit and tag
 - Build all packages
 - Verify build artifacts and check for suspicious files
-- Publish to npm with provenance attestations via Trusted Publishing
 - Create a GitHub release with build artifacts
+- Stage every package on npm with provenance attestations via Trusted Publishing (`pnpm -r stage publish`)
 - Send Slack notifications (#releases for success, #team-engineering for failures)
+
+**Approving the staged release (required):**
+
+Staged versions are not installable until an npm maintainer approves them with
+2FA. The workflow stages them in dependency order; approve in that order
+(`@langfuse/core` first) so dependents never resolve to a missing version:
+
+```bash
+npm stage list                  # pending stage ids
+npm stage download <stage-id>   # optional: inspect the exact tarball
+npm stage approve <stage-id>    # prompts for 2FA
+```
+
+Approval can also be done on npmjs.com. If a staged release looks wrong, run
+`npm stage reject <stage-id>` for every package of that version.
 
 **Security Features:**
 
@@ -160,20 +176,22 @@ The automated workflow will:
 - Lockfile integrity checks
 - Build artifact verification
 - npm provenance attestations (cryptographic proof of origin)
+- npm staged publishing: CI can only stage; a human approves with npm 2FA, so stolen GitHub credentials alone cannot ship a release
 - Concurrency control (one release at a time)
 - Rollback detection and notification
 
 **Prerequisites:**
 
 - Write access to the repository
-- npm Trusted Publishing configured for `@langfuse/*` packages
+- npm Trusted Publishing configured for `@langfuse/*` packages, with stage publish allowed and direct publish disallowed on the trust relationship (`npm trust github <package> --file release.yml --repo langfuse/langfuse-js --env "protected branches" --allow-stage-publish`, without `--allow-publish`)
+- Package publishing access on npm set to "Require two-factor authentication and disallow tokens"
 
 **Dry Run Mode:**
 
 To test the release process without actually publishing:
 
 - Check the "Dry run" option when triggering the workflow
-- The workflow will perform all steps except npm publish and git push
+- The workflow will perform all steps except npm staging and git push
 - Useful for testing version bumps and verifying the release process
 
 ### Manual Local Releases (Fallback)
@@ -211,7 +229,7 @@ Pre-release versions (alpha, beta, rc):
 - Won't be installed by default with `npm install @langfuse/client`
 - Must be explicitly installed: `npm install @langfuse/client@alpha`
 - Are tagged in git for full traceability
-- Generate pre-release entries in the changelog
+- Get their own GitHub release with auto-generated release notes
 
 ### Provenance Attestations
 

@@ -63,28 +63,34 @@ export class Observations {
   /**
    * Get a list of observations with cursor-based pagination and flexible field selection.
    *
+   * Together with OpenTelemetry ingestion and Metrics API v2, this is the only real-time read path. Other public API endpoints can delay data by about 10 minutes.
+   *
    * ## Cursor-based Pagination
    * This endpoint uses cursor-based pagination for efficient traversal of large datasets.
    * The cursor is returned in the response metadata and should be passed in subsequent requests
-   * to retrieve the next page of results.
+   * to retrieve the next page of results. The `limit` parameter is a maximum: a page may contain
+   * fewer items than the requested limit, including zero items, while `meta.cursor` is present.
+   * Continue requesting pages until `meta.cursor` is absent.
+   * Requests without a lower start-time bound may search only from January 1, 2020.
    *
    * ## Field Selection
    * Use the `fields` parameter to control which observation fields are returned:
    * - `core` - Always included: id, traceId, startTime, endTime, projectId, parentObservationId, type
-   * - `basic` - name, level, statusMessage, version, environment, bookmarked, public, userId, sessionId
+   * - `basic` - name, level, statusMessage, version, environment, bookmarked, public, userId, sessionId, isRootObservation
    * - `time` - completionStartTime, createdAt, updatedAt
    * - `io` - input, output
    * - `metadata` - metadata (truncated to 200 chars by default, use `expandMetadata` to get full values)
-   * - `model` - providedModelName, internalModelId, modelParameters
-   * - `usage` - usageDetails, costDetails, totalCost
+   * - `model` - model, internalModelId, modelParameters
+   * - `usage` - usageDetails, costDetails, totalCost, usagePricingTierName
    * - `prompt` - promptId, promptName, promptVersion
    * - `metrics` - latency, timeToFirstToken
+   * - `trace_context` - tags, release, traceName
    *
    * If not specified, `core` and `basic` field groups are returned.
    *
    * ## Filters
    * Multiple filtering options are available via query parameters or the structured `filter` parameter.
-   * When using the `filter` parameter, it takes precedence over individual query parameter filters.
+   * A condition in the `filter` parameter replaces the query parameter for the same field. Query parameters for other fields still apply. A `startTime` condition replaces both `fromStartTime` and `toStartTime`.
    *
    * @param {LangfuseAPI.GetObservationsV2Request} request
    * @param {Observations.RequestOptions} requestOptions - Request-specific configuration.
@@ -119,10 +125,12 @@ export class Observations {
       parseIoAsJson,
       name,
       userId,
+      sessionId,
       type: type_,
       traceId,
       level,
       parentObservationId,
+      isRootObservation,
       environment,
       fromStartTime,
       toStartTime,
@@ -161,6 +169,10 @@ export class Observations {
       _queryParams["userId"] = userId;
     }
 
+    if (sessionId != null) {
+      _queryParams["sessionId"] = sessionId;
+    }
+
     if (type_ != null) {
       _queryParams["type"] = type_;
     }
@@ -175,6 +187,10 @@ export class Observations {
 
     if (parentObservationId != null) {
       _queryParams["parentObservationId"] = parentObservationId;
+    }
+
+    if (isRootObservation != null) {
+      _queryParams["isRootObservation"] = isRootObservation.toString();
     }
 
     if (environment != null) {

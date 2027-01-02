@@ -5,20 +5,23 @@
 import * as core from "./core/index.js";
 import { mergeHeaders } from "./core/headers.js";
 import { AnnotationQueues } from "./api/resources/annotationQueues/client/Client.js";
+import { AuditLogExport } from "./api/resources/auditLogExport/client/Client.js";
 import { BlobStorageIntegrations } from "./api/resources/blobStorageIntegrations/client/Client.js";
 import { Comments } from "./api/resources/comments/client/Client.js";
 import { DatasetItems } from "./api/resources/datasetItems/client/Client.js";
-import { DatasetRunItems } from "./api/resources/datasetRunItems/client/Client.js";
 import { Datasets } from "./api/resources/datasets/client/Client.js";
+import { EvaluationRules } from "./api/resources/evaluationRules/client/Client.js";
+import { Evaluators } from "./api/resources/evaluators/client/Client.js";
+import { Experiments } from "./api/resources/experiments/client/Client.js";
+import { Feedback } from "./api/resources/feedback/client/Client.js";
 import { Health } from "./api/resources/health/client/Client.js";
-import { Ingestion } from "./api/resources/ingestion/client/Client.js";
-import { Legacy } from "./api/resources/legacy/client/Client.js";
 import { LlmConnections } from "./api/resources/llmConnections/client/Client.js";
 import { Media } from "./api/resources/media/client/Client.js";
 import { Metrics } from "./api/resources/metrics/client/Client.js";
 import { Models } from "./api/resources/models/client/Client.js";
 import { Observations } from "./api/resources/observations/client/Client.js";
 import { Opentelemetry } from "./api/resources/opentelemetry/client/Client.js";
+import { OrganizationModels } from "./api/resources/organizationModels/client/Client.js";
 import { Organizations } from "./api/resources/organizations/client/Client.js";
 import { Projects } from "./api/resources/projects/client/Client.js";
 import { PromptVersion } from "./api/resources/promptVersion/client/Client.js";
@@ -26,8 +29,9 @@ import { Prompts } from "./api/resources/prompts/client/Client.js";
 import { Scim } from "./api/resources/scim/client/Client.js";
 import { ScoreConfigs } from "./api/resources/scoreConfigs/client/Client.js";
 import { Scores } from "./api/resources/scores/client/Client.js";
-import { Sessions } from "./api/resources/sessions/client/Client.js";
+import { Skills } from "./api/resources/skills/client/Client.js";
 import { Trace } from "./api/resources/trace/client/Client.js";
+import { Unstable } from "./api/resources/unstable/client/Client.js";
 
 export declare namespace LangfuseAPIClient {
   export interface Options {
@@ -75,20 +79,23 @@ export declare namespace LangfuseAPIClient {
 export class LangfuseAPIClient {
   protected readonly _options: LangfuseAPIClient.Options;
   protected _annotationQueues: AnnotationQueues | undefined;
+  protected _auditLogExport: AuditLogExport | undefined;
   protected _blobStorageIntegrations: BlobStorageIntegrations | undefined;
   protected _comments: Comments | undefined;
   protected _datasetItems: DatasetItems | undefined;
-  protected _datasetRunItems: DatasetRunItems | undefined;
   protected _datasets: Datasets | undefined;
+  protected _evaluationRules: EvaluationRules | undefined;
+  protected _evaluators: Evaluators | undefined;
+  protected _experiments: Experiments | undefined;
+  protected _feedback: Feedback | undefined;
   protected _health: Health | undefined;
-  protected _ingestion: Ingestion | undefined;
-  protected _legacy: Legacy | undefined;
   protected _llmConnections: LlmConnections | undefined;
   protected _media: Media | undefined;
   protected _metrics: Metrics | undefined;
   protected _models: Models | undefined;
   protected _observations: Observations | undefined;
   protected _opentelemetry: Opentelemetry | undefined;
+  protected _organizationModels: OrganizationModels | undefined;
   protected _organizations: Organizations | undefined;
   protected _projects: Projects | undefined;
   protected _promptVersion: PromptVersion | undefined;
@@ -96,8 +103,9 @@ export class LangfuseAPIClient {
   protected _scim: Scim | undefined;
   protected _scoreConfigs: ScoreConfigs | undefined;
   protected _scores: Scores | undefined;
-  protected _sessions: Sessions | undefined;
+  protected _skills: Skills | undefined;
   protected _trace: Trace | undefined;
+  protected _unstable: Unstable | undefined;
 
   constructor(_options: LangfuseAPIClient.Options) {
     this._options = {
@@ -117,6 +125,10 @@ export class LangfuseAPIClient {
     return (this._annotationQueues ??= new AnnotationQueues(this._options));
   }
 
+  public get auditLogExport(): AuditLogExport {
+    return (this._auditLogExport ??= new AuditLogExport(this._options));
+  }
+
   public get blobStorageIntegrations(): BlobStorageIntegrations {
     return (this._blobStorageIntegrations ??= new BlobStorageIntegrations(
       this._options,
@@ -131,24 +143,28 @@ export class LangfuseAPIClient {
     return (this._datasetItems ??= new DatasetItems(this._options));
   }
 
-  public get datasetRunItems(): DatasetRunItems {
-    return (this._datasetRunItems ??= new DatasetRunItems(this._options));
-  }
-
   public get datasets(): Datasets {
     return (this._datasets ??= new Datasets(this._options));
   }
 
+  public get evaluationRules(): EvaluationRules {
+    return (this._evaluationRules ??= new EvaluationRules(this._options));
+  }
+
+  public get evaluators(): Evaluators {
+    return (this._evaluators ??= new Evaluators(this._options));
+  }
+
+  public get experiments(): Experiments {
+    return (this._experiments ??= new Experiments(this._options));
+  }
+
+  public get feedback(): Feedback {
+    return (this._feedback ??= new Feedback(this._options));
+  }
+
   public get health(): Health {
     return (this._health ??= new Health(this._options));
-  }
-
-  public get ingestion(): Ingestion {
-    return (this._ingestion ??= new Ingestion(this._options));
-  }
-
-  public get legacy(): Legacy {
-    return (this._legacy ??= new Legacy(this._options));
   }
 
   public get llmConnections(): LlmConnections {
@@ -173,6 +189,10 @@ export class LangfuseAPIClient {
 
   public get opentelemetry(): Opentelemetry {
     return (this._opentelemetry ??= new Opentelemetry(this._options));
+  }
+
+  public get organizationModels(): OrganizationModels {
+    return (this._organizationModels ??= new OrganizationModels(this._options));
   }
 
   public get organizations(): Organizations {
@@ -203,11 +223,15 @@ export class LangfuseAPIClient {
     return (this._scores ??= new Scores(this._options));
   }
 
-  public get sessions(): Sessions {
-    return (this._sessions ??= new Sessions(this._options));
+  public get skills(): Skills {
+    return (this._skills ??= new Skills(this._options));
   }
 
   public get trace(): Trace {
     return (this._trace ??= new Trace(this._options));
+  }
+
+  public get unstable(): Unstable {
+    return (this._unstable ??= new Unstable(this._options));
   }
 }

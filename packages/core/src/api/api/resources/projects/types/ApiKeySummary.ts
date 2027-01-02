@@ -8,9 +8,19 @@
 export interface ApiKeySummary {
   id: string;
   createdAt: string;
+  /** Expiration timestamp. Null if the key does not expire. */
   expiresAt?: string;
   lastUsedAt?: string;
+  /** Name of the API key. Contains the same value as note; null if no name was provided. */
+  name?: string | null;
+  /**
+   * Deprecated alias for name. Contains the same value as name.
+   *
+   * @deprecated Use name instead.
+   */
   note?: string;
   publicKey: string;
   displaySecretKey: string;
+  /** Permission set assigned to the API key, such as APPLICATION or LEGACY_PROJECT_API_KEY. Null if the key does not have exactly one permission set. */
+  role?: string | null;
 }

@@ -4,11 +4,11 @@ import type { Document } from "@langchain/core/documents";
 import type { Serialized } from "@langchain/core/load/serializable";
 import {
   AIMessage,
-  AIMessageChunk,
   BaseMessage,
   type UsageMetadata,
   type BaseMessageFields,
   type MessageContent,
+  type ToolMessage,
 } from "@langchain/core/messages";
 import type { Generation, LLMResult } from "@langchain/core/outputs";
 import type { ChainValues } from "@langchain/core/utils/types";
@@ -22,9 +22,19 @@ import {
   LangfuseGenerationAttributes,
   LangfuseSpanAttributes,
   propagateAttributes,
+  type PropagateAttributesParams,
 } from "@langfuse/tracing";
 
 const LANGSMITH_HIDDEN_TAG = "langsmith:hidden";
+
+function isLangGraphControlFlowError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "is_bubble_up" in error &&
+    error.is_bubble_up === true
+  );
+}
 
 type LangfusePrompt = {
   name: string;
@@ -34,8 +44,10 @@ type LangfusePrompt = {
 
 export type LlmMessage = {
   role: string;
+  name?: string;
   content: BaseMessageFields["content"];
   additional_kwargs?: BaseMessageFields["additional_kwargs"];
+  tool_call_id?: string;
 };
 
 export type AnonymousLlmMessage = {
@@ -65,6 +77,9 @@ export class CallbackHandler extends BaseCallbackHandler {
   private completionStartTimes: Record<string, Date> = {};
   private promptToParentRunMap;
   private runMap: Map<string, TrackedObservation> = new Map();
+  // Child runs start in later callbacks, outside the root's propagation context
+  private traceAttributesMap: Map<string, PropagateAttributesParams> =
+    new Map();
 
   public last_trace_id: string | null = null;
 
@@ -92,6 +107,17 @@ export class CallbackHandler extends BaseCallbackHandler {
     _tags?: string[],
     _fields?: any,
   ): Promise<void> {
+    this.recordCompletionStartTime(runId);
+  }
+
+  async handleChatModelStreamEvent(
+    _event: unknown,
+    runId: string,
+  ): Promise<void> {
+    this.recordCompletionStartTime(runId);
+  }
+
+  private recordCompletionStartTime(runId: string): void {
     // if this is the first token, add it to completionStartTimes
     if (runId && !(runId in this.completionStartTimes)) {
       this.logger.debug(`LLM first streaming token: ${runId}`);
@@ -122,7 +148,7 @@ export class CallbackHandler extends BaseCallbackHandler {
         typeof inputs === "object" &&
         "input" in inputs &&
         Array.isArray(inputs["input"]) &&
-        inputs["input"].every((m: unknown) => m instanceof BaseMessage)
+        inputs["input"].every((m: unknown) => BaseMessage.isInstance(m))
       ) {
         finalInput = inputs["input"].map((m: BaseMessage) =>
           this.extractChatMessageContent(m),
@@ -131,7 +157,7 @@ export class CallbackHandler extends BaseCallbackHandler {
         typeof inputs === "object" &&
         "messages" in inputs &&
         Array.isArray(inputs["messages"]) &&
-        inputs["messages"].every((m: unknown) => m instanceof BaseMessage)
+        inputs["messages"].every((m: unknown) => BaseMessage.isInstance(m))
       ) {
         finalInput = inputs["messages"].map((m: BaseMessage) =>
           this.extractChatMessageContent(m),
@@ -164,48 +190,25 @@ export class CallbackHandler extends BaseCallbackHandler {
             ? metadata["langfuseSessionId"]
             : this.sessionId;
 
-        const traceMetadata = this.traceMetadata
-          ? Object.fromEntries(
-              Object.entries(this.traceMetadata).map(([k, v]) => [
-                k,
-                typeof v === "string" ? v : JSON.stringify(v),
-              ]),
-            )
-          : undefined;
-
-        propagateAttributes(
-          {
-            tags: traceTags,
-            userId: traceUserId,
-            sessionId: traceSessionId,
-            metadata: traceMetadata,
-            version: this.version,
-          },
-          () => {
-            this.startAndRegisterOtelSpan({
-              runName,
-              parentRunId,
-              runId,
-              tags,
-              metadata,
-              attributes: {
-                input: finalInput,
-              },
-            });
-          },
-        );
-      } else {
-        this.startAndRegisterOtelSpan({
-          runName,
-          parentRunId,
-          runId,
-          tags,
-          metadata,
-          attributes: {
-            input: finalInput,
-          },
+        this.traceAttributesMap.set(runId, {
+          tags: traceTags,
+          userId: traceUserId,
+          sessionId: traceSessionId,
+          metadata: this.traceMetadata,
+          version: this.version,
         });
       }
+
+      this.startAndRegisterOtelSpan({
+        runName,
+        parentRunId,
+        runId,
+        tags,
+        metadata,
+        attributes: {
+          input: finalInput,
+        },
+      });
     } catch (e) {
       this.logger.debug(e instanceof Error ? e.message : String(e));
     }
@@ -263,7 +266,7 @@ export class CallbackHandler extends BaseCallbackHandler {
       this.handleOtelSpanEnd({
         runId,
         attributes: {
-          level: "ERROR",
+          level: isLangGraphControlFlowError(err) ? "DEFAULT" : "ERROR",
           statusMessage: err.toString() + azureRefusalError,
         },
       });
@@ -290,6 +293,8 @@ export class CallbackHandler extends BaseCallbackHandler {
 
     const modelParameters: Record<string, any> = {};
     const invocationParams = extraParams?.["invocation_params"];
+    const tools = (invocationParams as any)?.tools;
+    const toolChoice = (invocationParams as any)?.tool_choice;
 
     for (const [key, value] of Object.entries({
       temperature: (invocationParams as any)?.temperature,
@@ -339,7 +344,16 @@ export class CallbackHandler extends BaseCallbackHandler {
       tags,
       runName,
       attributes: {
-        input: messages,
+        input:
+          tools !== undefined || toolChoice !== undefined
+            ? {
+                messages,
+                ...(tools !== undefined ? { tools } : {}),
+                ...(toolChoice !== undefined
+                  ? { tool_choice: toolChoice }
+                  : {}),
+              }
+            : messages,
         model: extractedModelName,
         modelParameters: modelParameters,
         prompt: registeredPrompt,
@@ -399,7 +413,7 @@ export class CallbackHandler extends BaseCallbackHandler {
         typeof outputs === "object" &&
         "messages" in outputs &&
         Array.isArray(outputs["messages"]) &&
-        outputs["messages"].every((m: unknown) => m instanceof BaseMessage)
+        outputs["messages"].every((m: unknown) => BaseMessage.isInstance(m))
       ) {
         finalOutput = {
           messages: outputs.messages.map((message: BaseMessage) =>
@@ -534,7 +548,7 @@ export class CallbackHandler extends BaseCallbackHandler {
       this.handleOtelSpanEnd({
         runId,
         attributes: {
-          level: "ERROR",
+          level: isLangGraphControlFlowError(err) ? "DEFAULT" : "ERROR",
           statusMessage: err.toString(),
         },
       });
@@ -572,7 +586,7 @@ export class CallbackHandler extends BaseCallbackHandler {
       this.handleOtelSpanEnd({
         runId,
         attributes: {
-          level: "ERROR",
+          level: isLangGraphControlFlowError(err) ? "DEFAULT" : "ERROR",
           statusMessage: err.toString(),
         },
       });
@@ -684,10 +698,14 @@ export class CallbackHandler extends BaseCallbackHandler {
       this.handleOtelSpanEnd({
         runId,
         attributes: {
-          level: "ERROR",
+          level: isLangGraphControlFlowError(err) ? "DEFAULT" : "ERROR",
           statusMessage: err.toString() + azureRefusalError,
         },
       });
+
+      if (runId in this.completionStartTimes) {
+        delete this.completionStartTimes[runId];
+      }
     } catch (e) {
       this.logger.debug(e instanceof Error ? e.message : String(e));
     }
@@ -766,7 +784,14 @@ export class CallbackHandler extends BaseCallbackHandler {
       ? this.runMap.get(parentRunId)?.otelSpan.spanContext()
       : undefined;
 
-    const observation =
+    const traceAttributes =
+      this.traceAttributesMap.get(runId) ??
+      (parentRunId ? this.traceAttributesMap.get(parentRunId) : undefined);
+    if (traceAttributes) {
+      this.traceAttributesMap.set(runId, traceAttributes);
+    }
+
+    const observation = propagateAttributes(traceAttributes ?? {}, () =>
       type === "generation"
         ? startActiveObservation(
             runName,
@@ -803,7 +828,8 @@ export class CallbackHandler extends BaseCallbackHandler {
                 parentSpanContext,
                 endOnExit: false,
               },
-            );
+            ),
+    );
     this.runMap.set(runId, observation);
 
     return observation;
@@ -837,6 +863,7 @@ export class CallbackHandler extends BaseCallbackHandler {
 
     this.last_trace_id = span.traceId;
     this.runMap.delete(runId);
+    this.traceAttributesMap.delete(runId);
   }
   private parseAzureRefusalError(err: any): string {
     // Azure has the refusal status for harmful messages in the error property
@@ -896,14 +923,9 @@ export class CallbackHandler extends BaseCallbackHandler {
     generation: Generation,
   ): UsageMetadata | undefined {
     try {
-      const usageMetadata =
-        "message" in generation &&
-        (generation["message"] instanceof AIMessage ||
-          generation["message"] instanceof AIMessageChunk)
-          ? generation["message"].usage_metadata
-          : undefined;
-
-      return usageMetadata;
+      return "message" in generation && AIMessage.isInstance(generation.message)
+        ? generation.message.usage_metadata
+        : undefined;
     } catch (err) {
       this.logger.debug(`Error extracting usage metadata: ${err}`);
 
@@ -913,10 +935,8 @@ export class CallbackHandler extends BaseCallbackHandler {
 
   private extractModelNameFromMetadata(generation: any): string | undefined {
     try {
-      return "message" in generation &&
-        (generation["message"] instanceof AIMessage ||
-          generation["message"] instanceof AIMessageChunk)
-        ? generation["message"].response_metadata.model_name
+      return "message" in generation && AIMessage.isInstance(generation.message)
+        ? generation.message.response_metadata.model_name
         : undefined;
     } catch {}
   }
@@ -926,14 +946,14 @@ export class CallbackHandler extends BaseCallbackHandler {
   ): LlmMessage | AnonymousLlmMessage | MessageContent {
     let response = undefined;
 
-    if (message.getType() === "human") {
+    if (message.type === "human") {
       response = { content: message.content, role: "user" };
-    } else if (message.getType() === "generic") {
+    } else if (message.type === "generic") {
       response = {
         content: message.content,
         role: "human",
       };
-    } else if (message.getType() === "ai") {
+    } else if (message.type === "ai") {
       response = { content: message.content, role: "assistant" };
 
       if (
@@ -950,19 +970,22 @@ export class CallbackHandler extends BaseCallbackHandler {
         (response as any)["tool_calls"] =
           message["additional_kwargs"]["tool_calls"];
       }
-    } else if (message.getType() === "system") {
+    } else if (message.type === "system") {
       response = { content: message.content, role: "system" };
-    } else if (message.getType() === "function") {
+    } else if (message.type === "function") {
       response = {
         content: message.content,
         additional_kwargs: message.additional_kwargs,
-        role: message.name,
+        role: "function",
+        name: message.name,
       };
-    } else if (message.getType() === "tool") {
+    } else if (message.type === "tool") {
       response = {
         content: message.content,
         additional_kwargs: message.additional_kwargs,
-        role: message.name,
+        role: "tool",
+        name: message.name,
+        tool_call_id: (message as ToolMessage).tool_call_id,
       };
     } else if (!message.name) {
       response = { content: message.content };

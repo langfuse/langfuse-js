@@ -63,9 +63,12 @@ export class Metrics {
   /**
    * Get metrics from the Langfuse project using a query object. V2 endpoint with optimized performance.
    *
+   * Together with OpenTelemetry ingestion and Observations API v2, this is the only real-time read path. Other public API endpoints can delay data by about 10 minutes.
+   *
    * ## V2 Differences
-   * - Supports `observations`, `scores-numeric`, and `scores-categorical` views only (traces view not supported)
+   * - Supports `observations`, `scores-numeric`, `scores-boolean`, `scores-categorical`, and `billable-units` views only (traces view not supported)
    * - Direct access to tags and release fields on observations
+   * - Semantic-root filtering and grouping through the v2-only `isRootObservation` dimension
    * - Backwards-compatible: traceName, traceRelease, traceVersion dimensions are still available on observations view
    * - High cardinality dimensions are not supported and will return a 400 error (see below)
    *
@@ -90,6 +93,7 @@ export class Metrics {
    * - `providedModelName` - Name of the model used
    * - `promptName` - Name of the prompt used
    * - `promptVersion` - Version of the prompt used
+   * - `isRootObservation` - Boolean semantic-root status. `true` includes physical roots and app roots whose SDK parent is external (so `parentObservationId` may be non-null).
    * - `startTimeMonth` - Month of start_time in YYYY-MM format
    *
    * **Measures:**
@@ -99,8 +103,9 @@ export class Metrics {
    * - `inputTokens` - Sum of input tokens consumed
    * - `outputTokens` - Sum of output tokens produced
    * - `totalTokens` - Sum of all tokens consumed
-   * - `outputTokensPerSecond` - Output tokens per second
-   * - `tokensPerSecond` - Total tokens per second
+   * - `inputTokensPerSecond` - Input tokens per second (start to end)
+   * - `outputTokensPerSecond` - Output tokens per second (first token to end)
+   * - `tokensPerSecond` - Total tokens (input + output) per second (start to end)
    * - `inputCost` - Input cost (USD)
    * - `outputCost` - Output cost (USD)
    * - `totalCost` - Total cost (USD)
@@ -128,15 +133,47 @@ export class Metrics {
    * - `observationPromptName` - Prompt name of the associated observation
    * - `observationPromptVersion` - Prompt version of the associated observation
    *
+   * **Trace dimensions** (`traceName`, `tags`, `userId`, `traceRelease`, `traceVersion`) describe the score's whole trace, across all of its observations in the query time range:
+   * - `tags` is the union of the tags on every observation of the trace. `traceName`, `userId`, `traceRelease` and `traceVersion` take the most recent non-empty value.
+   * - A `tags` filter matches if any observation of the trace carries the tag; `none of` matches only when no observation does.
+   * - Filters on the other trace dimensions compare the trace-level value; `is null` matches when no observation has a value.
+   * - Filters and groupings read the same trace-level values, so they agree within one query.
+   *
    * **Measures:**
    * - `count` - Total number of scores
    * - `value` - Score value (for aggregations)
+   *
+   * ### scores-boolean
+   * Query boolean score data. It has the same score and parent trace/observation dimensions as scores-numeric, plus:
+   *
+   * **Dimensions:**
+   * - `booleanValue` - Boolean value for true/false grouping and filtering
+   *
+   * **Measures:**
+   * - `count` - Total number of boolean scores
+   * - `value` - Numeric 0/1 score value; `avg` returns the true-rate
    *
    * ### scores-categorical
    * Query categorical score data. Same dimensions as scores-numeric except uses `stringValue` instead of `value`.
    *
    * **Measures:**
    * - `count` - Total number of scores
+   *
+   * ### billable-units
+   * Query billable units (traces, observations, scores and topic facet summaries) from the billing ledger.
+   * Units are counted by ingestion time (`ingested_at`), and deleting data or data retention does not lower them.
+   * Each unit counts once per time bucket it appears in, so long-running traces that receive data in several buckets count in each.
+   * Invoices instead count a unit once unless it was already ingested in the previous 24 hours, so totals can differ slightly from invoiced usage.
+   * The ledger is not backfilled: there is no usage before it started recording.
+   *
+   * **Dimensions:**
+   * - `unitType` - Kind of unit: `trace`, `observation`, `score` or `topic_facet_summary`
+   * - `environment` - Environment the unit was ingested into
+   *
+   * **Measures:**
+   * - `count` - Distinct billable units. `count` and `uniq` aggregations return the same value.
+   *
+   * Filters are limited to `unitType`, `environment` and `ingested_at`.
    *
    * ## High Cardinality Dimensions
    * The following dimensions cannot be used as grouping dimensions in v2 metrics API as they can cause performance issues.
@@ -149,7 +186,7 @@ export class Metrics {
    * - `sessionId` - Use sessionId filter instead
    * - `parentObservationId` - Use parentObservationId filter instead
    *
-   * **scores-numeric / scores-categorical views:**
+   * **scores-numeric / scores-boolean / scores-categorical views:**
    * - `id` - Use specific filters to narrow down results
    * - `traceId` - Use traceId filter instead
    * - `userId` - Use userId filter instead

@@ -1,6 +1,6 @@
 {
   "name": "@langfuse/openai",
-  "version": "5.3.0",
+  "version": "6.3.0",
   "description": "Langfuse integration for OpenAI SDK",
   "type": "module",
   "sideEffects": false,
@@ -9,9 +9,14 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     }
   },
   "scripts": {
@@ -29,6 +34,9 @@
     "url": "https://github.com/langfuse/langfuse-js.git",
     "directory": "packages/openai"
   },
+  "engines": {
+    "node": ">=22"
+  },
   "files": [
     "dist"
   ],
@@ -37,6 +45,7 @@
     "@langfuse/tracing": "workspace:^"
   },
   "devDependencies": {
-    "openai": "^5.0.0"
+    "openai": "^5.0.0",
+    "zod": "^4.6.6"
   }
 }

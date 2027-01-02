@@ -2,10 +2,11 @@
  * Comprehensive tests for propagateAttributes functionality.
  *
  * This module tests the propagateAttributes function that allows setting
- * trace-level attributes (userId, sessionId, version, metadata) that automatically propagate
- * to all child spans within the context.
+ * trace-level attributes (userId, sessionId, environment, version, metadata) that
+ * automatically propagate to all child spans within the context.
  */
 
+import { TextPromptClient } from "@langfuse/client";
 import {
   LangfuseOtelContextKeys,
   LangfuseOtelSpanAttributes,
@@ -175,22 +176,22 @@ describe("propagateAttributes", () => {
         child1?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.experiment`
         ],
-      ).toBe("variant_a");
+      ).toBe('"variant_a"');
       expect(
         child1?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.version`
         ],
-      ).toBe("1.0");
+      ).toBe('"1.0"');
       expect(
         child2?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.experiment`
         ],
-      ).toBe("variant_a");
+      ).toBe('"variant_a"');
       expect(
         child2?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.version`
         ],
-      ).toBe("1.0");
+      ).toBe('"1.0"');
     });
 
     it("should propagate all attributes together", async () => {
@@ -229,10 +230,10 @@ describe("propagateAttributes", () => {
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.experiment`
         ],
-      ).toBe("test");
+      ).toBe('"test"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.env`],
-      ).toBe("prod");
+      ).toBe('"prod"');
     });
 
     it("should maintain return value", async () => {
@@ -302,10 +303,140 @@ describe("propagateAttributes", () => {
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.experiment`
         ],
-      ).toBe("test");
+      ).toBe('"test"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.env`],
-      ).toBe("prod");
+      ).toBe('"prod"');
+    });
+  });
+
+  describe("Environment Propagation", () => {
+    it("should propagate environment as a first-class attribute", async () => {
+      const tracer = otelTrace.getTracer("langfuse-sdk");
+
+      await tracer.startActiveSpan("parent", async (parentSpan) => {
+        propagateAttributes({ environment: "staging" }, () => {
+          const child = startObservation("child");
+          child.end();
+        });
+        parentSpan.end();
+      });
+
+      await waitForSpanExport(testEnv.mockExporter, 2);
+      const spans = testEnv.mockExporter.exportedSpans;
+      const parent = spans.find((s) => s.name === "parent");
+      const child = spans.find((s) => s.name === "child");
+
+      expect(parent?.attributes[LangfuseOtelSpanAttributes.ENVIRONMENT]).toBe(
+        "staging",
+      );
+      expect(child?.attributes[LangfuseOtelSpanAttributes.ENVIRONMENT]).toBe(
+        "staging",
+      );
+    });
+
+    it("should override the processor default and restore nested scopes", async () => {
+      await teardownTestEnvironment(testEnv);
+      testEnv = await setupTestEnvironment({
+        spanProcessorConfig: { environment: "default" },
+      });
+
+      const before = startObservation("before");
+      before.end();
+
+      propagateAttributes({ environment: "outer", asBaggage: true }, () => {
+        const outer1 = startObservation("outer-1");
+        outer1.end();
+
+        expect(
+          propagation
+            .getBaggage(otelContext.active())
+            ?.getEntry("langfuse_environment")?.value,
+        ).toBe("outer");
+
+        propagateAttributes({ environment: "inner", asBaggage: true }, () => {
+          expect(
+            propagation
+              .getBaggage(otelContext.active())
+              ?.getEntry("langfuse_environment")?.value,
+          ).toBe("inner");
+
+          const inner = startObservation("inner");
+          inner.end();
+        });
+
+        expect(
+          propagation
+            .getBaggage(otelContext.active())
+            ?.getEntry("langfuse_environment")?.value,
+        ).toBe("outer");
+
+        const outer2 = startObservation("outer-2");
+        outer2.end();
+      });
+
+      const after = startObservation("after");
+      after.end();
+
+      await waitForSpanExport(testEnv.mockExporter, 5);
+      const spans = testEnv.mockExporter.exportedSpans;
+      const getEnvironment = (name: string) =>
+        spans.find((span) => span.name === name)?.attributes[
+          LangfuseOtelSpanAttributes.ENVIRONMENT
+        ];
+
+      expect(getEnvironment("before")).toBe("default");
+      expect(getEnvironment("outer-1")).toBe("outer");
+      expect(getEnvironment("inner")).toBe("inner");
+      expect(getEnvironment("outer-2")).toBe("outer");
+      expect(getEnvironment("after")).toBe("default");
+    });
+
+    it.each(["", "Production", "prod.eu", "langfuse-prod", "x".repeat(41)])(
+      "should drop invalid environment %j",
+      async (environment) => {
+        propagateAttributes({ environment }, () => {
+          const child = startObservation(`child-${environment}`);
+          child.end();
+        });
+
+        await waitForSpanExport(testEnv.mockExporter, 1);
+        const [child] = testEnv.mockExporter.exportedSpans;
+
+        expect(
+          child.attributes[LangfuseOtelSpanAttributes.ENVIRONMENT],
+        ).toBeUndefined();
+      },
+    );
+
+    it("should drop a non-string environment", async () => {
+      propagateAttributes({ environment: 123 as unknown as string }, () => {
+        const child = startObservation("child");
+        child.end();
+      });
+
+      await waitForSpanExport(testEnv.mockExporter, 1);
+      const [child] = testEnv.mockExporter.exportedSpans;
+
+      expect(
+        child.attributes[LangfuseOtelSpanAttributes.ENVIRONMENT],
+      ).toBeUndefined();
+    });
+
+    it("should accept a 40-character environment", async () => {
+      const environment = "e".repeat(40);
+
+      propagateAttributes({ environment }, () => {
+        const child = startObservation("child");
+        child.end();
+      });
+
+      await waitForSpanExport(testEnv.mockExporter, 1);
+      const [child] = testEnv.mockExporter.exportedSpans;
+
+      expect(child.attributes[LangfuseOtelSpanAttributes.ENVIRONMENT]).toBe(
+        environment,
+      );
     });
   });
 
@@ -601,7 +732,7 @@ describe("propagateAttributes", () => {
       ]);
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.env`],
-      ).toBe("prod");
+      ).toBe('"prod"');
     });
   });
 
@@ -626,10 +757,10 @@ describe("propagateAttributes", () => {
       // Child should have both key1 and key2
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key2`],
-      ).toBe("value2");
+      ).toBe('"value2"');
     });
 
     it("should allow metadata values to be overwritten by subsequent calls", async () => {
@@ -652,7 +783,7 @@ describe("propagateAttributes", () => {
       // Newer value should override
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value2");
+      ).toBe('"value2"');
     });
 
     it("should preserve existing metadata when adding new keys", async () => {
@@ -681,7 +812,7 @@ describe("propagateAttributes", () => {
         child1?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.existing`
         ],
-      ).toBe("value");
+      ).toBe('"value"');
       expect(
         child1?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.new`],
       ).toBeUndefined();
@@ -691,10 +822,10 @@ describe("propagateAttributes", () => {
         child2?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.existing`
         ],
-      ).toBe("value");
+      ).toBe('"value"');
       expect(
         child2?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.new`],
-      ).toBe("value2");
+      ).toBe('"value2"');
     });
 
     it("should merge metadata across nested contexts", async () => {
@@ -734,12 +865,12 @@ describe("propagateAttributes", () => {
         spanOuter1?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.level`
         ],
-      ).toBe("outer");
+      ).toBe('"outer"');
       expect(
         spanOuter1?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.shared`
         ],
-      ).toBe("outer");
+      ).toBe('"outer"');
       expect(
         spanOuter1?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.extra`
@@ -751,29 +882,29 @@ describe("propagateAttributes", () => {
         spanInner?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.level`
         ],
-      ).toBe("outer");
+      ).toBe('"outer"');
       expect(
         spanInner?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.shared`
         ],
-      ).toBe("inner");
+      ).toBe('"inner"');
       expect(
         spanInner?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.extra`
         ],
-      ).toBe("inner");
+      ).toBe('"inner"');
 
       // spanOuter2: {level: "outer", shared: "outer"} (restored)
       expect(
         spanOuter2?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.level`
         ],
-      ).toBe("outer");
+      ).toBe('"outer"');
       expect(
         spanOuter2?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.shared`
         ],
-      ).toBe("outer");
+      ).toBe('"outer"');
       expect(
         spanOuter2?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.extra`
@@ -803,13 +934,13 @@ describe("propagateAttributes", () => {
       // All three keys should be present
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key2`],
-      ).toBe("value2");
+      ).toBe('"value2"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key3`],
-      ).toBe("value3");
+      ).toBe('"value3"');
     });
 
     it("should handle empty metadata object in merge", async () => {
@@ -832,7 +963,7 @@ describe("propagateAttributes", () => {
       // key1 should still be present
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
     });
 
     it("should handle undefined metadata in subsequent calls", async () => {
@@ -855,7 +986,7 @@ describe("propagateAttributes", () => {
       // Both metadata and userId should be present
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
       expect(child?.attributes[LangfuseOtelSpanAttributes.TRACE_USER_ID]).toBe(
         "user123",
       );
@@ -886,12 +1017,12 @@ describe("propagateAttributes", () => {
       // valid and additional should be present, invalid should be dropped
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.valid`],
-      ).toBe("ok");
+      ).toBe('"ok"');
       expect(
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.additional`
         ],
-      ).toBe("value");
+      ).toBe('"value"');
       expect(
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.invalid`
@@ -928,10 +1059,10 @@ describe("propagateAttributes", () => {
       );
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key2`],
-      ).toBe("value2");
+      ).toBe('"value2"');
     });
 
     it("should merge metadata when only metadata is being updated", async () => {
@@ -967,10 +1098,10 @@ describe("propagateAttributes", () => {
       ).toBe("session1");
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key2`],
-      ).toBe("value2");
+      ).toBe('"value2"');
     });
   });
 
@@ -1196,12 +1327,12 @@ describe("propagateAttributes", () => {
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.valid_key`
         ],
-      ).toBe("valid_value");
+      ).toBe('"valid_value"');
       expect(
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.another_valid`
         ],
-      ).toBe("ok");
+      ).toBe('"ok"');
       expect(
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.invalid_key`
@@ -1235,12 +1366,12 @@ describe("propagateAttributes", () => {
                 const key1Entry = entries.find(
                   ([key]) => key === "langfuse_metadata_key1",
                 );
-                expect(key1Entry?.[1].value).toBe("value1");
+                expect(key1Entry?.[1].value).toBe('"value1"');
 
                 const key2Entry = entries.find(
                   ([key]) => key === "langfuse_metadata_key2",
                 );
-                expect(key2Entry?.[1].value).toBe("value2");
+                expect(key2Entry?.[1].value).toBe('"value2"');
 
                 // Child span should also have both metadata keys
                 const child = startObservation("child");
@@ -1258,10 +1389,10 @@ describe("propagateAttributes", () => {
 
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
       expect(
         child?.attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key2`],
-      ).toBe("value2");
+      ).toBe('"value2"');
     });
 
     it("should set baggage when asBaggage=true", async () => {
@@ -1318,7 +1449,7 @@ describe("propagateAttributes", () => {
             const envEntry = entries.find(
               ([key]) => key === "langfuse_metadata_env",
             );
-            expect(envEntry?.[1].value).toBe("test");
+            expect(envEntry?.[1].value).toBe('"test"');
           },
         );
         parentSpan.end();
@@ -1368,7 +1499,7 @@ describe("propagateAttributes", () => {
         child?.attributes[
           `${LangfuseOtelSpanAttributes.TRACE_METADATA}.source`
         ],
-      ).toBe("baggage");
+      ).toBe('"baggage"');
     });
 
     it("should not set baggage when asBaggage=false (default)", async () => {
@@ -1499,6 +1630,471 @@ describe("propagateAttributes", () => {
     });
   });
 
+  describe("Prompt Propagation", () => {
+    const makePromptClient = (params?: {
+      name?: string;
+      version?: number;
+      isFallback?: boolean;
+    }) =>
+      new TextPromptClient(
+        {
+          name: params?.name ?? "test-prompt",
+          version: params?.version ?? 3,
+          prompt: "Make me laugh",
+          type: "text",
+          labels: [],
+          config: {},
+          tags: [],
+        },
+        params?.isFallback ?? false,
+      );
+
+    it("should propagate prompt client name and version to child spans", async () => {
+      const tracer = otelTrace.getTracer("langfuse-sdk");
+      const prompt = makePromptClient({ name: "test-prompt", version: 3 });
+
+      await tracer.startActiveSpan("parent", async (parentSpan) => {
+        propagateAttributes({ prompt }, () => {
+          const child1 = startObservation("child-1");
+          child1.end();
+
+          const child2 = startObservation(
+            "child-2",
+            {},
+            { asType: "generation" },
+          );
+          child2.end();
+        });
+        parentSpan.end();
+      });
+
+      await waitForSpanExport(testEnv.mockExporter, 3);
+      const spans = testEnv.mockExporter.exportedSpans;
+
+      for (const name of ["child-1", "child-2"]) {
+        const child = spans.find((s) => s.name === name);
+
+        expect(
+          child?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME],
+        ).toBe("test-prompt");
+        expect(
+          child?.attributes[
+            LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+          ],
+        ).toBe(3);
+      }
+    });
+
+    it("should support plain object prompt input", async () => {
+      const tracer = otelTrace.getTracer("langfuse-sdk");
+
+      await tracer.startActiveSpan("parent", async (parentSpan) => {
+        propagateAttributes(
+          { prompt: { name: "object-prompt", version: 7 } },
+          () => {
+            const child = startObservation("child");
+            child.end();
+          },
+        );
+        parentSpan.end();
+      });
+
+      await waitForSpanExport(testEnv.mockExporter, 2);
+      const spans = testEnv.mockExporter.exportedSpans;
+      const child = spans.find((s) => s.name === "child");
+
+      expect(
+        child?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME],
+      ).toBe("object-prompt");
+      expect(
+        child?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+        ],
+      ).toBe(7);
+    });
+
+    it("should coerce digit-only string version to integer", async () => {
+      const tracer = otelTrace.getTracer("langfuse-sdk");
+
+      await tracer.startActiveSpan("parent", async (parentSpan) => {
+        propagateAttributes(
+          { prompt: { name: "prompt", version: "5" } },
+          () => {
+            const child = startObservation("child");
+            child.end();
+          },
+        );
+        parentSpan.end();
+      });
+
+      await waitForSpanExport(testEnv.mockExporter, 2);
+      const spans = testEnv.mockExporter.exportedSpans;
+      const child = spans.find((s) => s.name === "child");
+
+      expect(
+        child?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+        ],
+      ).toBe(5);
+    });
+
+    it("should not link fallback prompts", async () => {
+      const tracer = otelTrace.getTracer("langfuse-sdk");
+      const prompt = makePromptClient({ isFallback: true });
+
+      await tracer.startActiveSpan("parent", async (parentSpan) => {
+        propagateAttributes({ prompt }, () => {
+          const child = startObservation("child");
+          child.end();
+        });
+        parentSpan.end();
+      });
+
+      await waitForSpanExport(testEnv.mockExporter, 2);
+      const spans = testEnv.mockExporter.exportedSpans;
+      const child = spans.find((s) => s.name === "child");
+
+      expect(
+        child?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME],
+      ).toBeUndefined();
+      expect(
+        child?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+        ],
+      ).toBeUndefined();
+    });
+
+    it("should drop prompt link when name is invalid", async () => {
+      const tracer = otelTrace.getTracer("langfuse-sdk");
+
+      await tracer.startActiveSpan("parent", async (parentSpan) => {
+        propagateAttributes({ prompt: { name: "", version: 3 } }, () => {
+          const child = startObservation("child");
+          child.end();
+        });
+        parentSpan.end();
+      });
+
+      await waitForSpanExport(testEnv.mockExporter, 2);
+      const spans = testEnv.mockExporter.exportedSpans;
+      const child = spans.find((s) => s.name === "child");
+
+      expect(
+        child?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME],
+      ).toBeUndefined();
+      expect(
+        child?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+        ],
+      ).toBeUndefined();
+    });
+
+    it("should drop prompt link when version is invalid", async () => {
+      const tracer = otelTrace.getTracer("langfuse-sdk");
+
+      await tracer.startActiveSpan("parent", async (parentSpan) => {
+        propagateAttributes(
+          { prompt: { name: "prompt", version: "not-a-number" } },
+          () => {
+            const child1 = startObservation("child-1");
+            child1.end();
+          },
+        );
+
+        propagateAttributes(
+          { prompt: { name: "prompt", version: 1.5 } },
+          () => {
+            const child2 = startObservation("child-2");
+            child2.end();
+          },
+        );
+        parentSpan.end();
+      });
+
+      await waitForSpanExport(testEnv.mockExporter, 3);
+      const spans = testEnv.mockExporter.exportedSpans;
+
+      for (const name of ["child-1", "child-2"]) {
+        const child = spans.find((s) => s.name === name);
+
+        expect(
+          child?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME],
+        ).toBeUndefined();
+        expect(
+          child?.attributes[
+            LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+          ],
+        ).toBeUndefined();
+      }
+    });
+
+    it("should let an explicit observation prompt win over the propagated one", async () => {
+      const tracer = otelTrace.getTracer("langfuse-sdk");
+      const propagatedPrompt = makePromptClient({
+        name: "propagated-prompt",
+        version: 3,
+      });
+
+      await tracer.startActiveSpan("parent", async (parentSpan) => {
+        propagateAttributes({ prompt: propagatedPrompt }, () => {
+          const generation = startObservation(
+            "generation",
+            {
+              prompt: {
+                name: "explicit-prompt",
+                version: 10,
+                isFallback: false,
+              },
+            },
+            { asType: "generation" },
+          );
+          generation.end();
+
+          const child = startObservation("child");
+          child.end();
+        });
+        parentSpan.end();
+      });
+
+      await waitForSpanExport(testEnv.mockExporter, 3);
+      const spans = testEnv.mockExporter.exportedSpans;
+      const generation = spans.find((s) => s.name === "generation");
+      const child = spans.find((s) => s.name === "child");
+
+      expect(
+        generation?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME
+        ],
+      ).toBe("explicit-prompt");
+      expect(
+        generation?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+        ],
+      ).toBe(10);
+
+      // Sibling without explicit prompt still gets the propagated one
+      expect(
+        child?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME],
+      ).toBe("propagated-prompt");
+      expect(
+        child?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+        ],
+      ).toBe(3);
+    });
+
+    it("should let creation-time prompt attributes win over the propagated one", async () => {
+      const tracer = otelTrace.getTracer("langfuse-sdk");
+      const propagatedPrompt = makePromptClient({
+        name: "propagated-prompt",
+        version: 3,
+      });
+
+      await tracer.startActiveSpan("parent", async (parentSpan) => {
+        propagateAttributes({ prompt: propagatedPrompt }, () => {
+          // Simulates third-party instrumentations that pass attributes at
+          // span creation time (before the span processor's onStart)
+          const rawSpan = tracer.startSpan("raw-span", {
+            attributes: {
+              [LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME]:
+                "explicit-prompt",
+              [LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION]: 10,
+            },
+          });
+          rawSpan.end();
+        });
+        parentSpan.end();
+      });
+
+      await waitForSpanExport(testEnv.mockExporter, 2);
+      const spans = testEnv.mockExporter.exportedSpans;
+      const rawSpan = spans.find((s) => s.name === "raw-span");
+
+      expect(
+        rawSpan?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME],
+      ).toBe("explicit-prompt");
+      expect(
+        rawSpan?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+        ],
+      ).toBe(10);
+    });
+
+    it("should shadow outer prompt in nested contexts and restore on exit", async () => {
+      const tracer = otelTrace.getTracer("langfuse-sdk");
+
+      await tracer.startActiveSpan("parent", async (parentSpan) => {
+        propagateAttributes(
+          { prompt: { name: "outer-prompt", version: 1 } },
+          () => {
+            const spanOuter1 = startObservation("span-outer-1");
+            spanOuter1.end();
+
+            propagateAttributes(
+              { prompt: { name: "inner-prompt", version: 2 } },
+              () => {
+                const spanInner = startObservation("span-inner");
+                spanInner.end();
+              },
+            );
+
+            // Back to outer context
+            const spanOuter2 = startObservation("span-outer-2");
+            spanOuter2.end();
+          },
+        );
+        parentSpan.end();
+      });
+
+      await waitForSpanExport(testEnv.mockExporter, 4);
+      const spans = testEnv.mockExporter.exportedSpans;
+      const spanOuter1 = spans.find((s) => s.name === "span-outer-1");
+      const spanInner = spans.find((s) => s.name === "span-inner");
+      const spanOuter2 = spans.find((s) => s.name === "span-outer-2");
+
+      expect(
+        spanOuter1?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME
+        ],
+      ).toBe("outer-prompt");
+      expect(
+        spanOuter1?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+        ],
+      ).toBe(1);
+
+      expect(
+        spanInner?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME
+        ],
+      ).toBe("inner-prompt");
+      expect(
+        spanInner?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+        ],
+      ).toBe(2);
+
+      expect(
+        spanOuter2?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME
+        ],
+      ).toBe("outer-prompt");
+      expect(
+        spanOuter2?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+        ],
+      ).toBe(1);
+    });
+
+    it("should compose with other propagated attributes", async () => {
+      const tracer = otelTrace.getTracer("langfuse-sdk");
+
+      await tracer.startActiveSpan("parent", async (parentSpan) => {
+        propagateAttributes(
+          { userId: "user_123", sessionId: "session_abc" },
+          () => {
+            propagateAttributes(
+              { prompt: { name: "test-prompt", version: 3 } },
+              () => {
+                const spanInner = startObservation("span-inner");
+                spanInner.end();
+              },
+            );
+
+            // After inner context exits, prompt is gone but outer attrs remain
+            const spanOuter = startObservation("span-outer");
+            spanOuter.end();
+          },
+        );
+        parentSpan.end();
+      });
+
+      await waitForSpanExport(testEnv.mockExporter, 3);
+      const spans = testEnv.mockExporter.exportedSpans;
+      const spanInner = spans.find((s) => s.name === "span-inner");
+      const spanOuter = spans.find((s) => s.name === "span-outer");
+
+      expect(
+        spanInner?.attributes[LangfuseOtelSpanAttributes.TRACE_USER_ID],
+      ).toBe("user_123");
+      expect(
+        spanInner?.attributes[LangfuseOtelSpanAttributes.TRACE_SESSION_ID],
+      ).toBe("session_abc");
+      expect(
+        spanInner?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME
+        ],
+      ).toBe("test-prompt");
+      expect(
+        spanInner?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+        ],
+      ).toBe(3);
+
+      expect(
+        spanOuter?.attributes[LangfuseOtelSpanAttributes.TRACE_USER_ID],
+      ).toBe("user_123");
+      expect(
+        spanOuter?.attributes[LangfuseOtelSpanAttributes.TRACE_SESSION_ID],
+      ).toBe("session_abc");
+      expect(
+        spanOuter?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME
+        ],
+      ).toBeUndefined();
+      expect(
+        spanOuter?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+        ],
+      ).toBeUndefined();
+    });
+
+    it("should propagate prompt in baggage mode", async () => {
+      const tracer = otelTrace.getTracer("langfuse-sdk");
+
+      await tracer.startActiveSpan("parent", async (parentSpan) => {
+        propagateAttributes(
+          { prompt: { name: "test-prompt", version: 3 }, asBaggage: true },
+          () => {
+            const currentContext = otelContext.active();
+            const baggage = propagation.getBaggage(currentContext);
+
+            expect(baggage).toBeDefined();
+            const entries = Array.from(baggage!.getAllEntries());
+            const nameEntry = entries.find(
+              ([key]) => key === "langfuse_prompt_name",
+            );
+            const versionEntry = entries.find(
+              ([key]) => key === "langfuse_prompt_version",
+            );
+
+            expect(nameEntry?.[1].value).toBe("test-prompt");
+            // Baggage values are strings
+            expect(versionEntry?.[1].value).toBe("3");
+
+            const child = startObservation("child");
+            child.end();
+          },
+        );
+        parentSpan.end();
+      });
+
+      await waitForSpanExport(testEnv.mockExporter, 2);
+      const spans = testEnv.mockExporter.exportedSpans;
+      const child = spans.find((s) => s.name === "child");
+
+      expect(
+        child?.attributes[LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME],
+      ).toBe("test-prompt");
+      // Version is restored to an integer when reading back from baggage
+      expect(
+        child?.attributes[
+          LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION
+        ],
+      ).toBe(3);
+    });
+  });
+
   describe("getPropagatedAttributesFromContext", () => {
     it("should read userId from context", () => {
       const context = ROOT_CONTEXT.setValue(
@@ -1546,22 +2142,67 @@ describe("propagateAttributes", () => {
       );
     });
 
+    it("should read environment from context", () => {
+      const context = ROOT_CONTEXT.setValue(
+        LangfuseOtelContextKeys["environment"],
+        "context-env",
+      );
+      const attributes = getPropagatedAttributesFromContext(context);
+
+      expect(attributes[LangfuseOtelSpanAttributes.ENVIRONMENT]).toBe(
+        "context-env",
+      );
+    });
+
     it("should read metadata from context", () => {
       const context = ROOT_CONTEXT.setValue(
         LangfuseOtelContextKeys["metadata"],
         {
-          key1: "value1",
-          key2: "value2",
+          key1: '"value1"',
+          key2: '"value2"',
         },
       );
       const attributes = getPropagatedAttributesFromContext(context);
 
       expect(
         attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key1`],
-      ).toBe("value1");
+      ).toBe('"value1"');
       expect(
         attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.key2`],
-      ).toBe("value2");
+      ).toBe('"value2"');
+    });
+
+    it("should read prompt from context", () => {
+      const context = ROOT_CONTEXT.setValue(
+        LangfuseOtelContextKeys["promptName"],
+        "context-prompt",
+      ).setValue(LangfuseOtelContextKeys["promptVersion"], 4);
+      const attributes = getPropagatedAttributesFromContext(context);
+
+      expect(
+        attributes[LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME],
+      ).toBe("context-prompt");
+      expect(
+        attributes[LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION],
+      ).toBe(4);
+    });
+
+    it("should restore integer prompt version from baggage", () => {
+      let baggage = propagation.createBaggage();
+      baggage = baggage.setEntry("langfuse_prompt_name", {
+        value: "baggage-prompt",
+      });
+      baggage = baggage.setEntry("langfuse_prompt_version", { value: "12" });
+
+      const context = propagation.setBaggage(ROOT_CONTEXT, baggage);
+      const attributes = getPropagatedAttributesFromContext(context);
+
+      expect(
+        attributes[LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME],
+      ).toBe("baggage-prompt");
+      expect(
+        attributes[LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION],
+      ).toBe(12);
     });
 
     it("should read attributes from baggage", () => {
@@ -1573,6 +2214,9 @@ describe("propagateAttributes", () => {
       baggage = baggage.setEntry("langfuse_version", { value: "v2.5.1" });
       baggage = baggage.setEntry("langfuse_trace_name", {
         value: "baggage-trace",
+      });
+      baggage = baggage.setEntry("langfuse_environment", {
+        value: "baggage-env",
       });
       baggage = baggage.setEntry("langfuse_metadata_env", { value: "prod" });
 
@@ -1589,9 +2233,25 @@ describe("propagateAttributes", () => {
       expect(attributes[LangfuseOtelSpanAttributes.TRACE_NAME]).toBe(
         "baggage-trace",
       );
+      expect(attributes[LangfuseOtelSpanAttributes.ENVIRONMENT]).toBe(
+        "baggage-env",
+      );
       expect(
         attributes[`${LangfuseOtelSpanAttributes.TRACE_METADATA}.env`],
       ).toBe("prod");
+    });
+
+    it("should drop invalid environment from baggage", () => {
+      const baggage = propagation
+        .createBaggage()
+        .setEntry("langfuse_environment", { value: "Production" });
+      const context = propagation.setBaggage(ROOT_CONTEXT, baggage);
+
+      const attributes = getPropagatedAttributesFromContext(context);
+
+      expect(
+        attributes[LangfuseOtelSpanAttributes.ENVIRONMENT],
+      ).toBeUndefined();
     });
 
     it("should return empty object for context with no propagated attributes", () => {
@@ -1599,5 +2259,137 @@ describe("propagateAttributes", () => {
 
       expect(Object.keys(attributes)).toHaveLength(0);
     });
+  });
+});
+
+describe("skill availability", () => {
+  let testEnv: TestEnvironment;
+  const configuredSkills = [{ name: "configured", version: 1 }];
+  const skillsKey = LangfuseOtelSpanAttributes.OBSERVATION_SKILLS_AVAILABLE;
+
+  beforeEach(async () => {
+    testEnv = await setupTestEnvironment({
+      spanProcessorConfig: { skills: { available: configuredSkills } },
+    });
+  });
+
+  afterEach(async () => {
+    await teardownTestEnvironment(testEnv);
+  });
+
+  it("attaches configured skills only in enabled scopes and restores nested opt-outs", async () => {
+    startObservation("default").end();
+    await propagateAttributes({ attachSkills: true }, async () => {
+      await Promise.resolve();
+      startObservation("enabled").end();
+      propagateAttributes({ attachSkills: false }, () => {
+        startObservation("disabled").end();
+      });
+      startObservation("restored").end();
+    });
+    startObservation("outside").end();
+
+    await waitForSpanExport(testEnv.mockExporter, 5);
+    for (const name of ["enabled", "restored"]) {
+      expect(
+        testEnv.mockExporter.getSpanByName(name)?.attributes[skillsKey],
+      ).toBe(JSON.stringify(configuredSkills));
+    }
+    for (const name of ["default", "disabled", "outside"]) {
+      expect(
+        testEnv.mockExporter.getSpanByName(name)?.attributes[skillsKey],
+      ).toBeUndefined();
+    }
+  });
+
+  it.each([
+    { skillsAvailable: [] },
+    { skillsAvailable: [{ name: "explicit", version: 2 }] },
+  ])(
+    "lets an explicit list override configured and inherited skills: $skillsAvailable",
+    async ({ skillsAvailable }) => {
+      propagateAttributes(
+        {
+          attachSkills: true,
+          skillsAvailable: configuredSkills,
+        },
+        () => {
+          propagateAttributes({ skillsAvailable }, () => {
+            startObservation("explicit").end();
+          });
+          startObservation("outer").end();
+        },
+      );
+
+      await waitForSpanExport(testEnv.mockExporter, 2);
+      expect(
+        testEnv.mockExporter.getSpanByName("explicit")?.attributes[skillsKey],
+      ).toBe(JSON.stringify(skillsAvailable));
+      expect(
+        testEnv.mockExporter.getSpanByName("outer")?.attributes[skillsKey],
+      ).toBe(JSON.stringify(configuredSkills));
+    },
+  );
+
+  it("propagates explicit skills without opt-in and preserves additional fields", async () => {
+    const skillsAvailable = [
+      { name: "support", version: 2, extra: "preserved" },
+    ];
+    const tracer = otelTrace.getTracer("langfuse-sdk");
+    tracer.startActiveSpan("parent", (span) => {
+      propagateAttributes({ skillsAvailable }, () => {
+        startObservation("child").end();
+      });
+      span.end();
+    });
+
+    await waitForSpanExport(testEnv.mockExporter, 2);
+    for (const name of ["parent", "child"]) {
+      expect(
+        testEnv.mockExporter.getSpanByName(name)?.attributes[skillsKey],
+      ).toBe(JSON.stringify(skillsAvailable));
+    }
+  });
+
+  it("preserves skills already set on a span over propagated skills", async () => {
+    const explicitSkills = [{ name: "span", version: 3 }];
+    propagateAttributes(
+      { skillsAvailable: configuredSkills, attachSkills: true },
+      () => {
+        otelTrace
+          .getTracer("langfuse-sdk")
+          .startSpan("explicit", {
+            attributes: { [skillsKey]: JSON.stringify(explicitSkills) },
+          })
+          .end();
+      },
+    );
+
+    await waitForSpanExport(testEnv.mockExporter, 1);
+    expect(
+      testEnv.mockExporter.getSpanByName("explicit")?.attributes[skillsKey],
+    ).toBe(JSON.stringify(explicitSkills));
+  });
+
+  it("keeps both skill options out of baggage", () => {
+    propagateAttributes(
+      {
+        userId: "user",
+        skillsAvailable: configuredSkills,
+        attachSkills: true,
+        asBaggage: true,
+      },
+      () => {
+        expect(
+          propagation.getBaggage(otelContext.active())?.getAllEntries(),
+        ).toEqual([["langfuse_user_id", { value: "user" }]]);
+        expect(
+          getPropagatedAttributesFromContext(otelContext.active()),
+        ).toEqual({
+          [LangfuseOtelSpanAttributes.TRACE_USER_ID]: "user",
+          [skillsKey]: JSON.stringify(configuredSkills),
+        });
+      },
+    );
   });
 });

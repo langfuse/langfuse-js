@@ -19,10 +19,18 @@ export interface ObservationV2 {
   endTime: string | null;
   /** The project ID this observation belongs to */
   projectId: string;
-  /** The parent observation ID */
+  /**
+   * The physical parent observation ID, if present.
+   * Observations marked as app roots by the SDK may retain a non-null parent ID.
+   */
   parentObservationId: string | null;
   /** The type of the observation (e.g. GENERATION, SPAN, EVENT) */
   type: string;
+  /**
+   * Whether this observation is a logical root.
+   * This is true for observations without a physical parent and observations marked as app roots by the SDK.
+   */
+  isRootObservation?: boolean;
   /** The name of the observation */
   name?: string | null;
   /** The level of the observation */
@@ -52,9 +60,9 @@ export interface ObservationV2 {
   /** The output data of the observation */
   output?: unknown;
   /** Additional metadata of the observation */
-  metadata?: unknown;
+  metadata?: Record<string, unknown>;
   /** The model name as provided by the user */
-  providedModelName?: string | null;
+  model?: string | null;
   /** The internal model ID matched by Langfuse */
   internalModelId?: string | null;
   /** The parameters of the model used for the observation */
@@ -65,6 +73,8 @@ export interface ObservationV2 {
   costDetails?: Record<string, number>;
   /** The total cost of the observation in USD */
   totalCost?: number | null;
+  /** The name of the pricing tier applied to this observation's usage costs */
+  usagePricingTierName?: string | null;
   /** The prompt ID associated with the observation */
   promptId?: string | null;
   /** The prompt name associated with the observation */
@@ -75,6 +85,18 @@ export interface ObservationV2 {
   latency?: number | null;
   /** The time to first token in seconds */
   timeToFirstToken?: number | null;
-  /** The matched model ID */
-  modelId?: string | null;
+  /** The matched model ID. Null when the `model` field group is not requested. */
+  modelId: string | null;
+  /** The input token price (USD per unit) from the matched model, serialized as a decimal string (e.g. "0.0001"). Null when the `model` field group is not requested. */
+  inputPrice: string | null;
+  /** The output token price (USD per unit) from the matched model, serialized as a decimal string (e.g. "0.0001"). Null when the `model` field group is not requested. */
+  outputPrice: string | null;
+  /** The total token price (USD per unit) from the matched model, serialized as a decimal string (e.g. "0.0001"). Null when the `model` field group is not requested. */
+  totalPrice: string | null;
+  /** The name of the parent trace */
+  traceName?: string | null;
+  /** Tags from the parent trace (denormalized onto the observation) */
+  tags?: string[] | null;
+  /** The release version of the parent trace */
+  release?: string | null;
 }

@@ -1,4 +1,8 @@
-import { getGlobalLogger, LangfuseOtelSpanAttributes } from "@langfuse/core";
+import {
+  getGlobalLogger,
+  LangfuseOtelSpanAttributes,
+  setLangfuseTraceIdInBaggage,
+} from "@langfuse/core";
 import {
   trace,
   context,
@@ -9,10 +13,7 @@ import {
   SpanContext,
 } from "@opentelemetry/api";
 
-import {
-  createObservationAttributes,
-  createTraceAttributes,
-} from "./attributes.js";
+import { setObservationAttributes } from "./attributes.js";
 import {
   LangfuseAgent,
   LangfuseEvent,
@@ -39,25 +40,21 @@ import {
   LangfuseGenerationAttributes,
   LangfuseObservationType,
   LangfuseSpanAttributes,
-  LangfuseTraceAttributes,
   LangfuseObservationAttributes,
 } from "./types.js";
 
 export type {
+  SkillReference,
   LangfuseObservationType,
   ObservationLevel,
   LangfuseSpanAttributes,
   LangfuseEventAttributes,
   LangfuseGenerationAttributes,
   LangfuseObservationAttributes,
-  LangfuseTraceAttributes,
 } from "./types.js";
 
 export * from "./spanWrapper.js";
-export {
-  createTraceAttributes,
-  createObservationAttributes,
-} from "./attributes.js";
+export { createObservationAttributes } from "./attributes.js";
 export {
   setLangfuseTracerProvider,
   getLangfuseTracerProvider,
@@ -66,6 +63,7 @@ export {
 export {
   propagateAttributes,
   type PropagateAttributesParams,
+  type PropagatedPromptInput,
 } from "@langfuse/core";
 
 export { LangfuseOtelSpanAttributes } from "@langfuse/core";
@@ -778,144 +776,112 @@ export function startActiveObservation<
     createParentContext(observationOptions?.parentSpanContext) ??
       context.active(),
     (span) => {
-      try {
-        let observation: LangfuseObservation;
+      // Establish the trace-bound app-root claim for descendants. The span's
+      // own onStart has already run against the unmodified parent context, so
+      // this cannot cause self-suppression.
+      const claimContext = setLangfuseTraceIdInBaggage(
+        context.active(),
+        span.spanContext().traceId,
+      );
 
-        switch (asType) {
-          case "generation":
-            observation = new LangfuseGeneration({
-              otelSpan: span,
-            });
-            break;
+      return context.with(claimContext, () => {
+        try {
+          let observation: LangfuseObservation;
 
-          case "embedding":
-            observation = new LangfuseEmbedding({
-              otelSpan: span,
-            });
-            break;
+          switch (asType) {
+            case "generation":
+              observation = new LangfuseGeneration({
+                otelSpan: span,
+              });
+              break;
 
-          case "agent":
-            observation = new LangfuseAgent({
-              otelSpan: span,
-            });
-            break;
+            case "embedding":
+              observation = new LangfuseEmbedding({
+                otelSpan: span,
+              });
+              break;
 
-          case "tool":
-            observation = new LangfuseTool({
-              otelSpan: span,
-            });
-            break;
+            case "agent":
+              observation = new LangfuseAgent({
+                otelSpan: span,
+              });
+              break;
 
-          case "chain":
-            observation = new LangfuseChain({
-              otelSpan: span,
-            });
-            break;
+            case "tool":
+              observation = new LangfuseTool({
+                otelSpan: span,
+              });
+              break;
 
-          case "retriever":
-            observation = new LangfuseRetriever({
-              otelSpan: span,
-            });
-            break;
+            case "chain":
+              observation = new LangfuseChain({
+                otelSpan: span,
+              });
+              break;
 
-          case "evaluator":
-            observation = new LangfuseEvaluator({
-              otelSpan: span,
-            });
-            break;
+            case "retriever":
+              observation = new LangfuseRetriever({
+                otelSpan: span,
+              });
+              break;
 
-          case "guardrail":
-            observation = new LangfuseGuardrail({
-              otelSpan: span,
-            });
-            break;
+            case "evaluator":
+              observation = new LangfuseEvaluator({
+                otelSpan: span,
+              });
+              break;
 
-          case "event": {
-            const timestamp = observationOptions?.startTime ?? new Date();
-            observation = new LangfuseEvent({
-              otelSpan: span,
-              timestamp,
-            });
-            break;
+            case "guardrail":
+              observation = new LangfuseGuardrail({
+                otelSpan: span,
+              });
+              break;
+
+            case "event": {
+              const timestamp = observationOptions?.startTime ?? new Date();
+              observation = new LangfuseEvent({
+                otelSpan: span,
+                timestamp,
+              });
+              break;
+            }
+            case "span":
+            default:
+              observation = new LangfuseSpan({
+                otelSpan: span,
+              });
           }
-          case "span":
-          default:
-            observation = new LangfuseSpan({
-              otelSpan: span,
-            });
-        }
 
-        const result = fn(observation as Parameters<F>[0]);
+          const result = fn(observation as Parameters<F>[0]);
 
-        if (result instanceof Promise) {
-          return wrapPromise(
-            result,
-            span,
-            observationOptions?.endOnExit,
-          ) as ReturnType<F>;
-        } else {
+          if (result instanceof Promise) {
+            return wrapPromise(
+              result,
+              span,
+              observationOptions?.endOnExit,
+            ) as ReturnType<F>;
+          } else {
+            if (observationOptions?.endOnExit !== false) {
+              span.end();
+            }
+
+            return result as ReturnType<F>;
+          }
+        } catch (err) {
+          span.setStatus({
+            code: SpanStatusCode.ERROR,
+            message: err instanceof Error ? err.message : "Unknown error",
+          });
+
           if (observationOptions?.endOnExit !== false) {
             span.end();
           }
 
-          return result as ReturnType<F>;
+          throw err;
         }
-      } catch (err) {
-        span.setStatus({
-          code: SpanStatusCode.ERROR,
-          message: err instanceof Error ? err.message : "Unknown error",
-        });
-
-        if (observationOptions?.endOnExit !== false) {
-          span.end();
-        }
-
-        throw err;
-      }
+      });
     },
   );
-}
-
-/**
- * Set trace-level input and output for the currently active trace.
- *
- * This function finds the currently active OpenTelemetry span and sets
- * trace-level input/output on it. If no active span is found, a warning is logged.
- *
- * @deprecated This is a legacy function for backward compatibility with Langfuse platform
- * features that still rely on trace-level input/output (e.g., legacy LLM-as-a-judge
- * evaluators). It will be removed in a future major version.
- *
- * For setting other trace attributes (userId, sessionId, metadata, tags, version),
- * use {@link propagateAttributes} instead.
- *
- * @param attributes - Input and output data to associate with the trace
- *
- * @example
- * ```typescript
- * import { setActiveTraceIO } from '@langfuse/tracing';
- *
- * // Inside an active span context
- * setActiveTraceIO({
- *   input: { query: 'user question' },
- *   output: { response: 'assistant answer' }
- * });
- * ```
- *
- * @public
- */
-export function setActiveTraceIO(attributes: LangfuseTraceAttributes) {
-  const span = trace.getActiveSpan();
-
-  if (!span) {
-    getGlobalLogger().warn(
-      "No active OTEL span in context. Skipping trace IO update.",
-    );
-
-    return;
-  }
-
-  span.setAttributes(createTraceAttributes(attributes));
 }
 
 /**
@@ -1083,7 +1049,6 @@ export function setActiveTraceAsPublic() {
  * ```
  *
  * @see {@link startActiveObservation} - For creating active observation contexts
- * @see {@link setActiveTraceIO} - For setting trace-level input/output (deprecated)
  *
  * @public
  */
@@ -1137,18 +1102,11 @@ export function updateActiveObservation(
     return;
   }
 
-  const otelAttributes = createObservationAttributes(
-    options?.asType ?? "span",
-    attributes,
-  );
-
-  // If no 'asType' was provided, drop the observation type OTEL attribute
-  // to avoid inadvertendly overwriting the type to "span"
-  if (!options?.asType) {
-    otelAttributes[LangfuseOtelSpanAttributes.OBSERVATION_TYPE] = undefined;
-  }
-
-  span.setAttributes(otelAttributes);
+  // If no 'asType' was provided, leave the observation type OTEL attribute
+  // unchanged to avoid inadvertendly overwriting the type to "span"
+  setObservationAttributes(span, options?.asType ?? "span", attributes, {
+    omitType: !options?.asType,
+  });
 }
 
 /**
@@ -1449,8 +1407,14 @@ export function observe<T extends (...args: any[]) => any>(
       },
     );
 
-    // Set the observation span as active in the context
-    const activeContext = trace.setSpan(context.active(), observation.otelSpan);
+    // Set the observation span as active in the context, and carry the
+    // app-root claim for descendants. The observation was already started by
+    // startObservation above, so its onStart ran against the unmodified
+    // parent context and cannot self-suppress.
+    const activeContext = setLangfuseTraceIdInBaggage(
+      trace.setSpan(context.active(), observation.otelSpan),
+      observation.otelSpan.spanContext().traceId,
+    );
 
     try {
       const result = context.with(activeContext, () => fn.apply(this, args));

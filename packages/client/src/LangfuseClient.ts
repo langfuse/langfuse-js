@@ -30,16 +30,24 @@ export interface LangfuseClientParams {
   secretKey?: string;
 
   /**
-   * Base URL of the Langfuse instance to connect to.
-   * Can also be provided via LANGFUSE_BASE_URL environment variable.
+   * Base URL of the Langfuse instance to connect to, e.g.
+   * `https://cloud.langfuse.com` (EU), `https://us.cloud.langfuse.com` (US), `https://jp.cloud.langfuse.com` (Japan), `https://hipaa.cloud.langfuse.com` (HIPAA),
+   * or your self-hosted URL, `https://jp.cloud.langfuse.com` (Japan), `https://hipaa.cloud.langfuse.com` (HIPAA).
+   *
    *
    * @defaultValue "https://cloud.langfuse.com"
    */
   baseUrl?: string;
 
   /**
-   * Request timeout in seconds.
+   * Request timeout in seconds for each HTTP request made by the SDK managers:
+   * score ingestion (`langfuse.score`), prompt management (`langfuse.prompt`,
+   * unless `fetchTimeoutMs` is passed to `get`) and media resolution
+   * (`langfuse.media`). Retried requests get the timeout per attempt.
    * Can also be provided via LANGFUSE_TIMEOUT environment variable.
+   *
+   * Direct `langfuse.api.*` calls do not use this value; pass
+   * `{ timeoutInSeconds }` as request options per call instead.
    *
    * @defaultValue 5
    */
@@ -54,19 +62,25 @@ export interface LangfuseClientParams {
 /**
  * Main client for interacting with the Langfuse API.
  *
- * The LangfuseClient provides access to all Langfuse functionality including:
- * - Prompt management and retrieval
- * - Dataset operations
- * - Score creation and management
- * - Media upload and handling
- * - Direct API access for advanced use cases
+ * The LangfuseClient provides access to all non-tracing Langfuse
+ * functionality:
+ * - Prompt management (`langfuse.prompt`) — fetch, cache, compile, and version prompts
+ * - Datasets (`langfuse.dataset`) — manage test datasets and link items to runs
+ * - Experiments (`langfuse.experiment`) — run tasks + evaluators over datasets
+ * - Scores (`langfuse.score`) — create evaluation/feedback scores for traces and observations
+ * - Media (`langfuse.media`) — upload media and resolve media references
+ * - Direct API access (`langfuse.api`) — the full generated Langfuse REST API client
+ *
+ * Tracing/observability is intentionally NOT part of this client. To trace
+ * your application, use `@langfuse/tracing` (instrumentation) together with
+ * the `LangfuseSpanProcessor` from `@langfuse/otel` (export).
  *
  * @example
  * ```typescript
  * // Initialize with explicit credentials
  * const langfuse = new LangfuseClient({
- *   publicKey: "pk_...",
- *   secretKey: "sk_...",
+ *   publicKey: "pk-lf-...",
+ *   secretKey: "sk-lf-...",
  *   baseUrl: "https://cloud.langfuse.com"
  * });
  *
@@ -77,6 +91,11 @@ export interface LangfuseClientParams {
  * const prompt = await langfuse.prompt.get("my-prompt");
  * const compiledPrompt = prompt.compile({ variable: "value" });
  * ```
+ *
+ * @see https://langfuse.com/docs/prompt-management/get-started
+ * @see https://langfuse.com/docs/evaluation/experiments/experiments-via-sdk
+ * @see https://langfuse.com/docs/evaluation/evaluation-methods/scores-via-sdk
+ * @see https://langfuse.com/docs/observability/sdk/overview for tracing setup
  *
  * @public
  */
@@ -167,71 +186,6 @@ export class LangfuseClient {
   private projectId: string | null = null;
 
   /**
-   * @deprecated Use prompt.get instead
-   */
-  public getPrompt: typeof PromptManager.prototype.get;
-  /**
-   * @deprecated Use prompt.create instead
-   */
-  public createPrompt: typeof PromptManager.prototype.create;
-  /**
-   * @deprecated Use prompt.update instead
-   */
-  public updatePrompt: typeof PromptManager.prototype.update;
-  /**
-   * @deprecated Use dataset.get instead
-   */
-  public getDataset: typeof DatasetManager.prototype.get;
-  /**
-   * @deprecated Use api.trace.get instead
-   */
-  public fetchTrace: typeof LangfuseAPIClient.prototype.trace.get;
-  /**
-   * @deprecated Use api.trace.list instead
-   */
-  public fetchTraces: typeof LangfuseAPIClient.prototype.trace.list;
-  /**
-   * @deprecated Use api.observations.get instead
-   */
-  public fetchObservation: typeof LangfuseAPIClient.prototype.legacy.observationsV1.get;
-  /**
-   * @deprecated Use api.observations.list instead
-   */
-  public fetchObservations: typeof LangfuseAPIClient.prototype.observations.getMany;
-  /**
-   * @deprecated Use api.sessions.get instead
-   */
-  public fetchSessions: typeof LangfuseAPIClient.prototype.sessions.get;
-  /**
-   * @deprecated Use api.datasets.getRun instead
-   */
-  public getDatasetRun: typeof LangfuseAPIClient.prototype.datasets.getRun;
-  /**
-   * @deprecated Use api.datasets.getRuns instead
-   */
-  public getDatasetRuns: typeof LangfuseAPIClient.prototype.datasets.getRuns;
-  /**
-   * @deprecated Use api.datasets.create instead
-   */
-  public createDataset: typeof LangfuseAPIClient.prototype.datasets.create;
-  /**
-   * @deprecated Use api.datasetItems.get instead
-   */
-  public getDatasetItem: typeof LangfuseAPIClient.prototype.datasetItems.get;
-  /**
-   * @deprecated Use api.datasetItems.create instead
-   */
-  public createDatasetItem: typeof LangfuseAPIClient.prototype.datasetItems.create;
-  /**
-   * @deprecated Use api.media.get instead
-   */
-  public fetchMedia: typeof LangfuseAPIClient.prototype.media.get;
-  /**
-   * @deprecated Use media.resolveReferences instead
-   */
-  public resolveMediaReferences: typeof MediaManager.prototype.resolveReferences;
-
-  /**
    * Creates a new LangfuseClient instance.
    *
    * @param params - Configuration parameters. If not provided, will use environment variables.
@@ -272,8 +226,17 @@ export class LangfuseClient {
         "No secret key provided in constructor or as LANGFUSE_SECRET_KEY env var. Client operations will fail.",
       );
     }
-    const timeoutSeconds =
+    const configuredTimeoutSeconds =
       params?.timeout ?? Number(getEnv("LANGFUSE_TIMEOUT") ?? 5);
+    const timeoutSeconds =
+      Number.isFinite(configuredTimeoutSeconds) && configuredTimeoutSeconds > 0
+        ? configuredTimeoutSeconds
+        : 5;
+    if (timeoutSeconds !== configuredTimeoutSeconds) {
+      logger.warn(
+        `Invalid timeout '${configuredTimeoutSeconds}'. Falling back to ${timeoutSeconds} seconds.`,
+      );
+    }
 
     this.api = new LangfuseAPIClient({
       baseUrl: this.baseUrl,
@@ -292,29 +255,11 @@ export class LangfuseClient {
       timeoutSeconds,
     });
 
-    this.prompt = new PromptManager({ apiClient: this.api });
+    this.prompt = new PromptManager({ apiClient: this.api, timeoutSeconds });
     this.dataset = new DatasetManager({ langfuseClient: this });
-    this.score = new ScoreManager({ apiClient: this.api });
-    this.media = new MediaManager({ apiClient: this.api });
+    this.score = new ScoreManager({ apiClient: this.api, timeoutSeconds });
+    this.media = new MediaManager({ apiClient: this.api, timeoutSeconds });
     this.experiment = new ExperimentManager({ langfuseClient: this });
-
-    // Keep v3 compat by exposing old interface
-    this.getPrompt = this.prompt.get.bind(this.prompt); // keep correct this context for cache access
-    this.createPrompt = this.prompt.create.bind(this.prompt);
-    this.updatePrompt = this.prompt.update.bind(this.prompt);
-    this.getDataset = this.dataset.get;
-    this.fetchTrace = this.api.trace.get;
-    this.fetchTraces = this.api.trace.list;
-    this.fetchObservation = this.api.legacy.observationsV1.get;
-    this.fetchObservations = this.api.observations.getMany;
-    this.fetchSessions = this.api.sessions.get;
-    this.getDatasetRun = this.api.datasets.getRun;
-    this.getDatasetRuns = this.api.datasets.getRuns;
-    this.createDataset = this.api.datasets.create;
-    this.getDatasetItem = this.api.datasetItems.get;
-    this.createDatasetItem = this.api.datasetItems.create;
-    this.fetchMedia = this.api.media.get;
-    this.resolveMediaReferences = this.media.resolveReferences;
   }
 
   /**
@@ -367,15 +312,36 @@ export class LangfuseClient {
    * ```
    */
   public async getTraceUrl(traceId: string) {
-    let projectId = this.projectId;
-
-    if (!projectId) {
-      projectId = (await this.api.projects.get()).data[0].id;
-      this.projectId = projectId;
-    }
+    const projectId = await this.getProjectId();
 
     const traceUrl = `${this.baseUrl}/project/${projectId}/traces/${traceId}`;
 
     return traceUrl;
+  }
+
+  /**
+   * Generates a URL to view an experiment in the Langfuse UI.
+   *
+   * @param experimentId - The ID of the experiment, e.g. `ExperimentResult.experimentId`
+   * @returns Promise that resolves to the experiment results URL
+   */
+  public async getExperimentUrl(experimentId: string) {
+    const projectId = await this.getProjectId();
+
+    return `${this.baseUrl}/project/${projectId}/experiments/results?baseline=${encodeURIComponent(experimentId)}`;
+  }
+
+  /**
+   * Returns the ID of the project the API keys belong to. Cached after the
+   * first successful lookup.
+   *
+   * @internal
+   */
+  public async getProjectId(): Promise<string> {
+    if (!this.projectId) {
+      this.projectId = (await this.api.projects.get()).data[0].id;
+    }
+
+    return this.projectId;
   }
 }

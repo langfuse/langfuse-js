@@ -63,6 +63,7 @@ export class Organizations {
   /**
    * Get all memberships for the organization associated with the API key (requires organization-scoped API key)
    *
+   * @param {LangfuseAPI.GetOrganizationMembershipsRequest} request
    * @param {Organizations.RequestOptions} requestOptions - Request-specific configuration.
    *
    * @throws {@link LangfuseAPI.Error}
@@ -75,16 +76,27 @@ export class Organizations {
    *     await client.organizations.getOrganizationMemberships()
    */
   public getOrganizationMemberships(
+    request: LangfuseAPI.GetOrganizationMembershipsRequest = {},
     requestOptions?: Organizations.RequestOptions,
   ): core.HttpResponsePromise<LangfuseAPI.MembershipsResponse> {
     return core.HttpResponsePromise.fromPromise(
-      this.__getOrganizationMemberships(requestOptions),
+      this.__getOrganizationMemberships(request, requestOptions),
     );
   }
 
   private async __getOrganizationMemberships(
+    request: LangfuseAPI.GetOrganizationMembershipsRequest = {},
     requestOptions?: Organizations.RequestOptions,
   ): Promise<core.WithRawResponse<LangfuseAPI.MembershipsResponse>> {
+    const { email } = request;
+    const _queryParams: Record<
+      string,
+      string | string[] | object | object[] | null
+    > = {};
+    if (email != null) {
+      _queryParams["email"] = email;
+    }
+
     let _headers: core.Fetcher.Args["headers"] = mergeHeaders(
       this._options?.headers,
       mergeOnlyDefinedHeaders({
@@ -108,7 +120,7 @@ export class Organizations {
       ),
       method: "GET",
       headers: _headers,
-      queryParameters: requestOptions?.queryParams,
+      queryParameters: { ..._queryParams, ...requestOptions?.queryParams },
       timeoutMs:
         requestOptions?.timeoutInSeconds != null
           ? requestOptions.timeoutInSeconds * 1000
@@ -435,6 +447,7 @@ export class Organizations {
    * Get all memberships for a specific project (requires organization-scoped API key)
    *
    * @param {string} projectId
+   * @param {Record<string, never>} request - Takes no fields yet. Reserves the position for query parameters that later API versions may add, so `requestOptions` never moves.
    * @param {Organizations.RequestOptions} requestOptions - Request-specific configuration.
    *
    * @throws {@link LangfuseAPI.Error}
@@ -448,6 +461,7 @@ export class Organizations {
    */
   public getProjectMemberships(
     projectId: string,
+    request: Record<string, never> = {},
     requestOptions?: Organizations.RequestOptions,
   ): core.HttpResponsePromise<LangfuseAPI.MembershipsResponse> {
     return core.HttpResponsePromise.fromPromise(
@@ -814,6 +828,7 @@ export class Organizations {
   /**
    * Get all projects for the organization associated with the API key (requires organization-scoped API key)
    *
+   * @param {Record<string, never>} request - Takes no fields yet. Reserves the position for query parameters that later API versions may add, so `requestOptions` never moves.
    * @param {Organizations.RequestOptions} requestOptions - Request-specific configuration.
    *
    * @throws {@link LangfuseAPI.Error}
@@ -826,6 +841,7 @@ export class Organizations {
    *     await client.organizations.getOrganizationProjects()
    */
   public getOrganizationProjects(
+    request: Record<string, never> = {},
     requestOptions?: Organizations.RequestOptions,
   ): core.HttpResponsePromise<LangfuseAPI.OrganizationProjectsResponse> {
     return core.HttpResponsePromise.fromPromise(
@@ -932,6 +948,7 @@ export class Organizations {
   /**
    * Get all API keys for the organization associated with the API key (requires organization-scoped API key)
    *
+   * @param {Record<string, never>} request - Takes no fields yet. Reserves the position for query parameters that later API versions may add, so `requestOptions` never moves.
    * @param {Organizations.RequestOptions} requestOptions - Request-specific configuration.
    *
    * @throws {@link LangfuseAPI.Error}
@@ -944,6 +961,7 @@ export class Organizations {
    *     await client.organizations.getOrganizationApiKeys()
    */
   public getOrganizationApiKeys(
+    request: Record<string, never> = {},
     requestOptions?: Organizations.RequestOptions,
   ): core.HttpResponsePromise<LangfuseAPI.OrganizationApiKeysResponse> {
     return core.HttpResponsePromise.fromPromise(

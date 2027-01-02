@@ -5,11 +5,11 @@
 import * as LangfuseAPI from "../../../index.js";
 
 /**
- * Model definition used for transforming usage into USD cost and/or tokenization.
+ * Model definition used for calculating USD cost from usage submitted with observations.
  *
  * Models can have either simple flat pricing or tiered pricing:
  * - Flat pricing: Single price per usage type (legacy, but still supported)
- * - Tiered pricing: Multiple pricing tiers with conditional matching based on usage patterns
+ * - Tiered pricing: Multiple pricing tiers with conditional matching based on usage patterns or observation attributes
  *
  * The pricing tiers approach is recommended for models with usage-based pricing variations.
  * When using tiered pricing, the flat price fields (inputPrice, outputPrice, prices) are populated
@@ -31,10 +31,17 @@ export interface Model {
   outputPrice: number | null;
   /** Deprecated. See 'prices' instead. Price (USD) per total unit. Cannot be set if input or output price is set. */
   totalPrice: number | null;
-  /** Optional. Tokenizer to be applied to observations which match to this model. See docs for more details. */
+  /** Legacy tokenizer identifier retained for API compatibility. Ingestion no longer uses it to infer observation usage. */
   tokenizerId: string | null;
-  /** Optional. Configuration for the selected tokenizer. Needs to be JSON. See docs for more details. */
+  /** Legacy tokenizer configuration retained for API compatibility. Ingestion no longer uses it to infer observation usage. */
   tokenizerConfig?: unknown;
+  /** Owner of the model definition. Only `PROJECT` models can be changed through the project models API. */
+  scope: LangfuseAPI.ModelScope;
+  /**
+   * Deprecated. Use 'scope' instead. True when the model cannot be changed through the project models API, i.e. `scope` is `ORGANIZATION` or `LANGFUSE`.
+   *
+   * @deprecated Use scope instead.
+   */
   isLangfuseManaged: boolean;
   /** Timestamp when the model was created */
   createdAt: string;
@@ -46,10 +53,10 @@ export interface Model {
    */
   prices: Record<string, LangfuseAPI.ModelPrice>;
   /**
-   * Array of pricing tiers with conditional pricing based on usage thresholds.
+   * Array of pricing tiers with conditional pricing based on usage thresholds or observation attributes.
    *
    * Pricing tiers enable accurate cost tracking for models that charge different rates based on usage patterns
-   * (e.g., different rates for high-volume usage, large context windows, or cached tokens).
+   * or request attributes (e.g., high-volume usage, large context windows, cached tokens, or service tiers).
    *
    * Each model must have exactly one default tier (isDefault=true, priority=0) that serves as a fallback.
    * Additional conditional tiers can be defined with specific matching criteria.

@@ -2,8 +2,8 @@
  * Attribute propagation utilities for Langfuse OpenTelemetry integration.
  *
  * This module provides the `propagateAttributes` function for setting trace-level
- * attributes (userId, sessionId, metadata) that automatically propagate to all child spans
- * within the context.
+ * attributes (userId, sessionId, environment, metadata) that automatically propagate
+ * to all child spans within the context.
  */
 
 import {
@@ -19,6 +19,8 @@ import {
   LangfuseOtelSpanAttributes,
 } from "./constants.js";
 import { getGlobalLogger } from "./logger/index.js";
+import { SkillReference } from "./types.js";
+import { serializeMetadataValue } from "./utils.js";
 
 type CorrelatedKey =
   | "userId"
@@ -26,7 +28,11 @@ type CorrelatedKey =
   | "metadata"
   | "version"
   | "tags"
-  | "traceName";
+  | "traceName"
+  | "environment"
+  | "skillsAvailable"
+  | "promptName"
+  | "promptVersion";
 
 const experimentKeys = [
   "experimentId",
@@ -50,13 +56,21 @@ type PropagatedExperimentAttributes = {
   experimentItemRootObservationId: string;
 };
 
-export const LangfuseOtelContextKeys: Record<PropagatedKey, symbol> = {
+export const LangfuseOtelContextKeys: Record<
+  PropagatedKey | "attachSkills",
+  symbol
+> = {
   userId: createContextKey("langfuse_user_id"),
   sessionId: createContextKey("langfuse_session_id"),
   metadata: createContextKey("langfuse_metadata"),
   version: createContextKey("langfuse_version"),
   tags: createContextKey("langfuse_tags"),
   traceName: createContextKey("langfuse_trace_name"),
+  environment: createContextKey("langfuse_environment"),
+  skillsAvailable: createContextKey("langfuse_skills_available"),
+  attachSkills: createContextKey("langfuse_skills_enabled"),
+  promptName: createContextKey("langfuse_prompt_name"),
+  promptVersion: createContextKey("langfuse_prompt_version"),
 
   // Experiments
   experimentId: createContextKey("langfuse_experiment_id"),
@@ -72,6 +86,74 @@ export const LangfuseOtelContextKeys: Record<PropagatedKey, symbol> = {
 
 const LANGFUSE_BAGGAGE_PREFIX = "langfuse_";
 const LANGFUSE_BAGGAGE_TAGS_SEPARATOR = ",";
+
+/**
+ * Baggage key used by the SDK to claim that an upstream Langfuse-controlled
+ * scope already exists for a given trace id. Downstream processors read this
+ * to suppress duplicate app-root markers across services.
+ *
+ * @internal
+ */
+export const LANGFUSE_TRACE_ID_BAGGAGE_KEY = "langfuse_trace_id";
+
+/**
+ * Reads the Langfuse trace-id app-root claim from the baggage attached to a
+ * context. Returns the lowercased trace id, or undefined if no claim exists.
+ *
+ * @internal
+ */
+export function getLangfuseTraceIdFromBaggage(
+  context: Context,
+): string | undefined {
+  const baggage = propagation.getBaggage(context);
+  const entry = baggage?.getEntry(LANGFUSE_TRACE_ID_BAGGAGE_KEY);
+
+  if (!entry?.value) return undefined;
+
+  return entry.value.toLowerCase();
+}
+
+/**
+ * Returns a context that carries the Langfuse trace-id app-root claim in
+ * baggage. If the context already carries the same claim, the original
+ * context is returned unchanged so we don't churn baggage instances.
+ *
+ * @internal
+ */
+export function setLangfuseTraceIdInBaggage(
+  context: Context,
+  traceId: string,
+): Context {
+  const normalized = traceId.toLowerCase();
+
+  if (getLangfuseTraceIdFromBaggage(context) === normalized) return context;
+
+  const baggage =
+    propagation.getBaggage(context) ?? propagation.createBaggage();
+  const updated = baggage.setEntry(LANGFUSE_TRACE_ID_BAGGAGE_KEY, {
+    value: normalized,
+  });
+
+  return propagation.setBaggage(context, updated);
+}
+
+/**
+ * Prompt-like input accepted by {@link propagateAttributes}.
+ *
+ * Satisfied by prompt clients returned from Langfuse prompt management
+ * (e.g. `langfuse.prompt.get(...)`) as well as plain objects exposing
+ * `name` and `version`.
+ *
+ * @public
+ */
+export type PropagatedPromptInput = {
+  /** Name of the prompt. Must be a non-empty string. */
+  name: string;
+  /** Version of the prompt. Must be an integer; digit-only strings (e.g. "5") are coerced. */
+  version: number | string;
+  /** Whether this is a fallback prompt. Fallback prompts are never linked. */
+  isFallback?: boolean;
+};
 
 /**
  * Parameters for propagateAttributes function.
@@ -95,12 +177,16 @@ export interface PropagateAttributesParams {
 
   /**
    * Additional key-value metadata to propagate to all spans.
-   * - Keys and values must be strings
-   * - All values must be ≤200 characters
+   * - Every value is JSON-encoded, strings included, the same way as
+   *   observation metadata (e.g. `"prod"` → `'"prod"'`, `"123"` → `'"123"'`,
+   *   `42` → `"42"`, `[1, "a"]` → `'[1,"a"]'`), so the server keeps the
+   *   string `"123"` apart from the number `123`
+   * - `null`, `undefined`, functions and symbols are dropped with a warning
+   * - Encoded values must be ≤200 characters, otherwise they are dropped with a warning
    * - Use for dimensions like internal correlating identifiers
-   * - AVOID: large payloads, sensitive data, non-string values (will be dropped with warning)
+   * - AVOID: large payloads, sensitive data
    */
-  metadata?: Record<string, string>;
+  metadata?: Record<string, unknown>;
 
   /**
    * Version identifier for parts of your application that are independently versioned, e.g. agents
@@ -117,6 +203,50 @@ export interface PropagateAttributesParams {
    * Must be a string ≤200 characters.
    */
   traceName?: string;
+
+  /**
+   * Langfuse environment to associate with all spans in this context.
+   *
+   * Must be a lowercase alphanumeric string with optional hyphens or underscores,
+   * must be ≤40 characters, and must not start with `langfuse`. This maps to the
+   * first-class `langfuse.environment` attribute, not to trace metadata.
+   *
+   * A propagated environment takes precedence over the default configured on
+   * `LangfuseSpanProcessor` or via `LANGFUSE_TRACING_ENVIRONMENT` while this
+   * propagation scope is active.
+   */
+  environment?: string;
+
+  /**
+   * Langfuse prompt to link to observations created within this context.
+   *
+   * Accepts a prompt client returned by `langfuse.prompt.get(...)` or any plain
+   * object exposing `name` (non-empty string) and `version` (integer) — e.g.
+   * `{ name: "my-prompt", version: 3 }`. This is the recommended way to link
+   * prompts to generations emitted by auto-instrumentation libraries (e.g.
+   * OpenInference, other OTel instrumentations) where you don't create the
+   * generation via the Langfuse SDK yourself.
+   *
+   * The prompt link is only applied to generation-type observations by the
+   * Langfuse backend. Fallback prompts are never linked. An explicit `prompt`
+   * set directly on an observation takes precedence over the propagated one.
+   */
+  prompt?: PropagatedPromptInput;
+
+  /**
+   * Skills available to generations in this scope, provided as names and optional versions.
+   * Updates the active observation and propagates to new child spans.
+   * Nested lists replace the outer list; an empty array clears it.
+   * Local to this process, even when asBaggage is enabled.
+   */
+  skillsAvailable?: SkillReference[];
+
+  /**
+   * Attach the processor's skills.available to new spans in this scope.
+   * Affects tracing only; explicit skillsAvailable take precedence.
+   * Nested scopes can opt out with false. Never sent as an attribute or baggage.
+   */
+  attachSkills?: boolean;
 
   /**
    * If true, propagates attributes using OpenTelemetry baggage for
@@ -146,8 +276,9 @@ export interface PropagateAttributesParams {
  *
  * This function sets attributes on the currently active span AND automatically
  * propagates them to all new child spans created within the callback. This is the
- * recommended way to set trace-level attributes like userId, sessionId, and metadata
- * dimensions that should be consistently applied across all observations in a trace.
+ * recommended way to set trace-level attributes like userId, sessionId, environment,
+ * and metadata dimensions that should be consistently applied across all observations
+ * in a trace.
  *
  * **IMPORTANT**: Call this as early as possible within your trace/workflow. Only the
  * currently active span and spans created after entering this context will have these
@@ -173,16 +304,38 @@ export interface PropagateAttributesParams {
  *   await propagateAttributes({
  *     userId: 'user_123',
  *     sessionId: 'session_abc',
- *     metadata: { experiment: 'variant_a', environment: 'production' }
+ *     environment: 'production',
+ *     metadata: { experiment: 'variant_a' }
  *   }, async () => {
- *     // All spans created here will have userId, sessionId, and metadata
+ *     // All spans created here will have userId, sessionId, environment, and metadata
  *     const llmSpan = startObservation('llm_call', { input: 'Hello' });
- *     // This span inherits: userId, sessionId, experiment, environment
+ *     // This span inherits userId, sessionId, environment, and experiment metadata
  *     llmSpan.end();
  *
  *     const gen = startObservation('completion', {}, { asType: 'generation' });
  *     // This span also inherits all attributes
  *     gen.end();
+ *   });
+ * });
+ * ```
+ *
+ * @example
+ * Prompt linking with auto-instrumented libraries:
+ *
+ * ```typescript
+ * import { LangfuseClient } from '@langfuse/client';
+ * import { propagateAttributes } from '@langfuse/tracing';
+ *
+ * const langfuse = new LangfuseClient();
+ * const prompt = await langfuse.prompt.get('my-prompt');
+ *
+ * await propagateAttributes({ prompt }, async () => {
+ *   // Generations emitted by auto-instrumentation (OpenInference,
+ *   // other OTel instrumentations, ...) within this context are
+ *   // linked to the prompt version.
+ *   const completion = await openai.chat.completions.create({
+ *     model: 'gpt-4o',
+ *     messages: [{ role: 'user', content: prompt.compile({ topic: 'chickens' }) }],
  *   });
  * });
  * ```
@@ -218,11 +371,12 @@ export interface PropagateAttributesParams {
  *   await propagateAttributes({
  *     userId: 'user_123',
  *     sessionId: 'session_abc',
+ *     environment: 'staging',
  *     asBaggage: true  // Propagate via HTTP headers
  *   }, async () => {
  *     // Make HTTP request to Service B
  *     const response = await fetch('https://service-b.example.com/api');
- *     // userId and sessionId are now in HTTP headers
+ *     // userId, sessionId, and environment are now in HTTP headers
  *   });
  * });
  *
@@ -232,9 +386,11 @@ export interface PropagateAttributesParams {
  * ```
  *
  * @remarks
- * - **Validation**: All attribute values (userId, sessionId, metadata values)
- *   must be strings ≤200 characters. Invalid values will be dropped with a
- *   warning logged. Ensure values meet constraints before calling.
+ * - **Validation**: Attribute values (userId, sessionId, version, traceName, tags)
+ *   must be strings ≤200 characters. Metadata values are JSON-encoded, strings
+ *   included, and must be ≤200 characters after encoding. Environment must be a lowercase alphanumeric string
+ *   with optional hyphens or underscores, must be ≤40 characters, and must not start
+ *   with `langfuse`. Invalid values will be dropped with a warning logged.
  * - **OpenTelemetry**: This uses OpenTelemetry context propagation under the hood,
  *   making it compatible with other OTel-instrumented libraries.
  * - **Baggage Security**: When `asBaggage=true`, attribute values are added to HTTP
@@ -259,6 +415,10 @@ export function propagateAttributes<
     version,
     tags,
     traceName,
+    environment,
+    prompt,
+    skillsAvailable,
+    attachSkills,
     _internalExperiment,
   } = params;
 
@@ -329,6 +489,17 @@ export function propagateAttributes<
     }
   }
 
+  // Validate and set environment
+  if (environment !== undefined && isValidEnvironment(environment)) {
+    context = setPropagatedAttribute({
+      key: "environment",
+      value: environment,
+      context,
+      span,
+      asBaggage,
+    });
+  }
+
   // Validate and set tags
   if (tags && tags.length > 0) {
     const validTags = tags.filter((tag) =>
@@ -351,17 +522,19 @@ export function propagateAttributes<
 
   // Validate and set metadata
   if (metadata) {
-    // Filter metadata to only include valid string values
     const validatedMetadata: Record<string, string> = {};
 
     for (const [key, value] of Object.entries(metadata)) {
+      const serialized = serializePropagatedMetadataValue(key, value);
+
       if (
+        serialized !== undefined &&
         isValidPropagatedString({
-          value: value,
+          value: serialized,
           attributeName: `metadata.${key}`,
         })
       ) {
-        validatedMetadata[key] = value;
+        validatedMetadata[key] = serialized;
       }
     }
 
@@ -374,6 +547,48 @@ export function propagateAttributes<
         asBaggage,
       });
     }
+  }
+
+  // Validate and set prompt
+  if (prompt) {
+    const propagatedPrompt = extractPropagatedPrompt(prompt);
+
+    if (propagatedPrompt) {
+      context = setPropagatedAttribute({
+        key: "promptName",
+        value: propagatedPrompt.name,
+        context,
+        span,
+        asBaggage,
+      });
+      context = setPropagatedAttribute({
+        key: "promptVersion",
+        value: propagatedPrompt.version,
+        context,
+        span,
+        asBaggage,
+      });
+    }
+  }
+
+  if (skillsAvailable !== undefined) {
+    const serialized = serializeAvailableSkills(skillsAvailable);
+    if (serialized !== null) {
+      context = setPropagatedAttribute({
+        key: "skillsAvailable",
+        value: serialized,
+        context,
+        span,
+        asBaggage: false,
+      });
+    }
+  }
+
+  if (typeof attachSkills === "boolean") {
+    context = context.setValue(
+      LangfuseOtelContextKeys.attachSkills,
+      attachSkills,
+    );
   }
 
   // Handle experiment attributes
@@ -396,20 +611,103 @@ export function propagateAttributes<
   return otelContextApi.with(context, fn);
 }
 
+/**
+ * Extracts and validates `{ name, version }` from a prompt-like value.
+ *
+ * Accepts a prompt client or any plain object exposing `name` and `version`.
+ * Returns null (with a log) if the value is invalid or a fallback prompt.
+ *
+ * @internal
+ */
+function extractPropagatedPrompt(
+  prompt: PropagatedPromptInput,
+): { name: string; version: number } | null {
+  const logger = getGlobalLogger();
+  const { name, version: rawVersion, isFallback } = prompt;
+
+  if (isFallback) {
+    logger.debug(
+      "Propagated prompt is a fallback prompt. Skipping prompt linking.",
+    );
+
+    return null;
+  }
+
+  if (typeof name !== "string" || name.length === 0) {
+    logger.warn(
+      "Propagated 'prompt' has no valid 'name' (non-empty string required). Dropping prompt link.",
+    );
+
+    return null;
+  }
+
+  const version =
+    typeof rawVersion === "string" && /^\d+$/.test(rawVersion)
+      ? Number(rawVersion)
+      : rawVersion;
+
+  if (typeof version !== "number" || !Number.isInteger(version)) {
+    logger.warn(
+      "Propagated 'prompt' has no valid 'version' (integer required). Dropping prompt link.",
+    );
+
+    return null;
+  }
+
+  return { name, version };
+}
+
+/** Serialize skill references for the ingestion wire format. @internal */
+export function serializeAvailableSkills(
+  value: SkillReference[] | undefined,
+): string | null {
+  if (value === undefined) return null;
+
+  try {
+    return JSON.stringify(value);
+  } catch {
+    getGlobalLogger().warn(
+      "Could not serialize skill references. Dropping value.",
+    );
+    return null;
+  }
+}
+
 export function getPropagatedAttributesFromContext(
   context: Context,
-): Record<string, string | string[]> {
-  const propagatedAttributes: Record<string, string | string[]> = {};
+): Record<string, string | string[] | number> {
+  const propagatedAttributes: Record<string, string | string[] | number> = {};
 
   // Handle baggage
   const baggage = propagation.getBaggage(context);
 
   if (baggage) {
     baggage.getAllEntries().forEach(([baggageKey, baggageEntry]) => {
+      if (baggageKey === LANGFUSE_TRACE_ID_BAGGAGE_KEY) return;
+
       if (baggageKey.startsWith(LANGFUSE_BAGGAGE_PREFIX)) {
         const spanKey = getSpanKeyFromBaggageKey(baggageKey);
 
         if (spanKey) {
+          if (spanKey === LangfuseOtelSpanAttributes.ENVIRONMENT) {
+            if (isValidEnvironment(baggageEntry.value)) {
+              propagatedAttributes[spanKey] = baggageEntry.value;
+            }
+
+            return;
+          }
+
+          // Prompt version is an integer span attribute; restore it from its
+          // string representation in baggage
+          if (
+            spanKey === LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION &&
+            /^\d+$/.test(baggageEntry.value)
+          ) {
+            propagatedAttributes[spanKey] = Number(baggageEntry.value);
+
+            return;
+          }
+
           const isMergedTags =
             baggageKey == getBaggageKeyForPropagatedKey("tags");
 
@@ -450,11 +748,41 @@ export function getPropagatedAttributesFromContext(
     propagatedAttributes[spanKey] = traceName;
   }
 
+  const environment = context.getValue(LangfuseOtelContextKeys["environment"]);
+  if (isValidEnvironment(environment)) {
+    propagatedAttributes[LangfuseOtelSpanAttributes.ENVIRONMENT] = environment;
+  }
+
   const tags = context.getValue(LangfuseOtelContextKeys["tags"]);
   if (tags && Array.isArray(tags)) {
     const spanKey = getSpanKeyForPropagatedKey("tags");
 
     propagatedAttributes[spanKey] = tags;
+  }
+
+  const promptName = context.getValue(LangfuseOtelContextKeys["promptName"]);
+  if (promptName && typeof promptName === "string") {
+    const spanKey = getSpanKeyForPropagatedKey("promptName");
+
+    propagatedAttributes[spanKey] = promptName;
+  }
+
+  const promptVersion = context.getValue(
+    LangfuseOtelContextKeys["promptVersion"],
+  );
+  if (typeof promptVersion === "number") {
+    const spanKey = getSpanKeyForPropagatedKey("promptVersion");
+
+    propagatedAttributes[spanKey] = promptVersion;
+  }
+
+  const skillsAvailable = context.getValue(
+    LangfuseOtelContextKeys["skillsAvailable"],
+  );
+  if (typeof skillsAvailable === "string") {
+    propagatedAttributes[
+      LangfuseOtelSpanAttributes.OBSERVATION_SKILLS_AVAILABLE
+    ] = skillsAvailable;
   }
 
   const metadata = context.getValue(LangfuseOtelContextKeys["metadata"]);
@@ -496,8 +824,20 @@ type SetPropagatedAttributeParams = {
   asBaggage: boolean;
 } & (
   | {
-      key: "userId" | "sessionId" | "version" | "traceName" | ExperimentKey;
+      key:
+        | "userId"
+        | "sessionId"
+        | "version"
+        | "traceName"
+        | "environment"
+        | "promptName"
+        | "skillsAvailable"
+        | ExperimentKey;
       value: string;
+    }
+  | {
+      key: "promptVersion";
+      value: number;
     }
   | {
       key: "metadata";
@@ -548,7 +888,7 @@ function setPropagatedAttribute(params: SetPropagatedAttributeParams): Context {
   }
 
   // Set on baggage
-  if (asBaggage) {
+  if (asBaggage && key !== "skillsAvailable") {
     const baggageKey = getBaggageKeyForPropagatedKey(key);
     let baggage =
       propagation.getBaggage(context) || propagation.createBaggage();
@@ -562,7 +902,9 @@ function setPropagatedAttribute(params: SetPropagatedAttributeParams): Context {
         value: mergedTags.join(LANGFUSE_BAGGAGE_TAGS_SEPARATOR),
       });
     } else {
-      baggage = baggage.setEntry(baggageKey, { value });
+      // Baggage values must be strings; integer values (prompt version) are
+      // restored to numbers when reading the baggage back
+      baggage = baggage.setEntry(baggageKey, { value: String(value) });
     }
 
     context = propagation.setBaggage(context, baggage);
@@ -601,6 +943,21 @@ function getContextMergedMetadata(
   }
 }
 
+function serializePropagatedMetadataValue(
+  key: string,
+  value: unknown,
+): string | undefined {
+  const serialized = serializeMetadataValue(value);
+
+  if (serialized === undefined) {
+    getGlobalLogger().warn(
+      `Propagated attribute 'metadata.${key}' is ${value == null ? String(value) : "not JSON-serializable"}. Dropping value.`,
+    );
+  }
+
+  return serialized;
+}
+
 function isValidPropagatedString(params: {
   value: string;
   attributeName: string;
@@ -626,6 +983,40 @@ function isValidPropagatedString(params: {
   return true;
 }
 
+const ENVIRONMENT_VALUE_PATTERN = /^(?!langfuse)[a-z0-9_-]+$/;
+
+function isValidEnvironment(value: unknown): value is string {
+  const logger = getGlobalLogger();
+
+  if (typeof value !== "string") {
+    if (value !== undefined) {
+      logger.warn(
+        "Propagated attribute 'environment' must be a string. Dropping value.",
+      );
+    }
+
+    return false;
+  }
+
+  if (value.length > 40) {
+    logger.warn(
+      `Propagated attribute 'environment' value is over 40 characters (${value.length} chars). Dropping value.`,
+    );
+
+    return false;
+  }
+
+  if (!ENVIRONMENT_VALUE_PATTERN.test(value)) {
+    logger.warn(
+      "Propagated attribute 'environment' must be a lowercase alphanumeric string with optional hyphens or underscores and must not start with 'langfuse'. Dropping value.",
+    );
+
+    return false;
+  }
+
+  return true;
+}
+
 function getContextKeyForPropagatedKey(key: PropagatedKey): symbol {
   return LangfuseOtelContextKeys[key];
 }
@@ -640,10 +1031,18 @@ function getSpanKeyForPropagatedKey(key: PropagatedKey): string {
       return LangfuseOtelSpanAttributes.VERSION;
     case "traceName":
       return LangfuseOtelSpanAttributes.TRACE_NAME;
+    case "environment":
+      return LangfuseOtelSpanAttributes.ENVIRONMENT;
+    case "skillsAvailable":
+      return LangfuseOtelSpanAttributes.OBSERVATION_SKILLS_AVAILABLE;
     case "metadata":
       return LangfuseOtelSpanAttributes.TRACE_METADATA;
     case "tags":
       return LangfuseOtelSpanAttributes.TRACE_TAGS;
+    case "promptName":
+      return LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_NAME;
+    case "promptVersion":
+      return LangfuseOtelSpanAttributes.OBSERVATION_PROMPT_VERSION;
     case "experimentId":
       return LangfuseOtelSpanAttributes.EXPERIMENT_ID;
     case "experimentName":
@@ -666,7 +1065,9 @@ function getSpanKeyForPropagatedKey(key: PropagatedKey): string {
   }
 }
 
-function getBaggageKeyForPropagatedKey(key: PropagatedKey): string {
+function getBaggageKeyForPropagatedKey(
+  key: Exclude<PropagatedKey, "skillsAvailable">,
+): string {
   // baggage keys must be snake case for correct cross service propagation
   // second service might run Python SDK that is expecting snake case keys
   switch (key) {
@@ -678,10 +1079,16 @@ function getBaggageKeyForPropagatedKey(key: PropagatedKey): string {
       return `${LANGFUSE_BAGGAGE_PREFIX}version`;
     case "traceName":
       return `${LANGFUSE_BAGGAGE_PREFIX}trace_name`;
+    case "environment":
+      return `${LANGFUSE_BAGGAGE_PREFIX}environment`;
     case "metadata":
       return `${LANGFUSE_BAGGAGE_PREFIX}metadata`;
     case "tags":
       return `${LANGFUSE_BAGGAGE_PREFIX}tags`;
+    case "promptName":
+      return `${LANGFUSE_BAGGAGE_PREFIX}prompt_name`;
+    case "promptVersion":
+      return `${LANGFUSE_BAGGAGE_PREFIX}prompt_version`;
     case "experimentId":
       return `${LANGFUSE_BAGGAGE_PREFIX}experiment_id`;
     case "experimentName":
@@ -725,8 +1132,14 @@ function getSpanKeyFromBaggageKey(baggageKey: string): string | undefined {
       return getSpanKeyForPropagatedKey("version");
     case "trace_name":
       return getSpanKeyForPropagatedKey("traceName");
+    case "environment":
+      return getSpanKeyForPropagatedKey("environment");
     case "tags":
       return getSpanKeyForPropagatedKey("tags");
+    case "prompt_name":
+      return getSpanKeyForPropagatedKey("promptName");
+    case "prompt_version":
+      return getSpanKeyForPropagatedKey("promptVersion");
     case "experiment_id":
       return getSpanKeyForPropagatedKey("experimentId");
     case "experiment_name":
